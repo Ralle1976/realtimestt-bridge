@@ -6,7 +6,7 @@
 
 set -e
 
-PLUGIN_DIR="/home/ralle/claude-code-multimodel/plugins/realtimestt-bridge"
+PLUGIN_DIR="$HOME/claude-code-multimodel/plugins/realtimestt-bridge"
 COMMANDS_DIR="$HOME/.claude/commands"
 
 echo "=== RealtimeSTT Bridge - Install Commands ==="
