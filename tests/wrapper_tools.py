@@ -96,6 +96,8 @@ def main():
         download(argv[argv.index("-c") + 1])
     elif mode == "daemon-hangs" and argv[1:] == ["start"]:
         start_daemon()
+    elif mode == "daemon-runs":
+        time.sleep(30)
     elif mode == "fail":
         print("boom", file=sys.stderr)
         sys.exit(1)
@@ -160,9 +162,10 @@ class NodeHarness:
         return env
 
     def run(self, script, payload=None, timeout=20, **env):
-        """Run commands/<script> with a JSON payload on stdin."""
+        """Run commands/<script>, or a wrapper given by absolute path, with JSON on stdin."""
+        path = script if os.path.isabs(script) else REPO_ROOT / "commands" / script
         return subprocess.run(
-            ["node", str(REPO_ROOT / "commands" / script)],
+            ["node", str(path)],
             input=json.dumps(payload or {}).encode(),
             capture_output=True,
             timeout=timeout,
