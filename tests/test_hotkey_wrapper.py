@@ -1,4 +1,4 @@
-"""Behavior of commands/stt-hotkey-start.cjs.
+"""Behavior of commands/stt-hotkey-start.cjs and stt-hotkey-stop.cjs.
 
 The real daemon is never started: python3 is a fake that only forks a
 sleeping child, and no /tmp/stt_* file is written.
@@ -38,3 +38,11 @@ def test_start_reports_daemon_failure(node):
     assert result["success"] is False
     assert result["error"] == "daemon_start_failed"
     assert "boom" in result["stderr"]
+
+
+def test_stop_without_daemon(node):
+    """Without a PID file nothing is signaled and the command still succeeds."""
+    result = node.run_json("stt-hotkey-stop.cjs")
+
+    assert result["success"] is True
+    assert "laeuft nicht" in result["message"]
