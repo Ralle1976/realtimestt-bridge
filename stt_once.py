@@ -29,8 +29,17 @@ def main():
     # - silence_timeout: 20s Stille nach erster Erkennung
     #   -> Du kannst lange sprechen und auch nachdenken; erst wenn 20 Sekunden
     #      gar nichts mehr gesagt wird, wird gestoppt.
-    max_seconds = float(max_seconds_env) if max_seconds_env else 120.0
-    silence_timeout = float(silence_timeout_env) if silence_timeout_env else 20.0
+    try:
+        max_seconds = float(max_seconds_env) if max_seconds_env else 120.0
+        silence_timeout = float(silence_timeout_env) if silence_timeout_env else 20.0
+    except ValueError:
+        out = {
+            "success": False,
+            "error": "invalid_config",
+            "message": "STT_MAX_SECONDS and STT_SILENCE_TIMEOUT must be numbers.",
+        }
+        print(json.dumps(out))
+        return
 
     recorder = AudioToTextRecorder(language=language) if language else AudioToTextRecorder()
 

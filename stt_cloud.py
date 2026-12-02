@@ -253,8 +253,16 @@ def main():
 
     # Get configuration from environment
     language = os.getenv("STT_LANGUAGE") or None
-    max_seconds = float(os.getenv("STT_MAX_SECONDS") or "60")
-    silence_threshold = float(os.getenv("STT_SILENCE_THRESHOLD") or "2.0")
+    try:
+        max_seconds = float(os.getenv("STT_MAX_SECONDS") or "60")
+        silence_threshold = float(os.getenv("STT_SILENCE_THRESHOLD") or "2.0")
+    except ValueError:
+        print(json.dumps({
+            "success": False,
+            "error": "invalid_config",
+            "message": "STT_MAX_SECONDS and STT_SILENCE_THRESHOLD must be numbers."
+        }))
+        return
 
     try:
         # Record audio
