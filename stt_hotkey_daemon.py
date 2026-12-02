@@ -44,6 +44,13 @@ MODEL = os.getenv("STT_MODEL", "distil-de")
 LANGUAGE = os.getenv("STT_LANGUAGE", "de")
 SAMPLE_RATE = 16000
 
+# Katalog-Keys, die faster-whisper unter anderem Namen herunterlaedt
+MODEL_NAMES = {
+    "distil-de": "large-v3-turbo",
+    "distil-en": "distil-large-v3",
+    "distil-large": "distil-large-v3",
+}
+
 
 def log(msg):
     """Thread-safe logging"""
@@ -82,6 +89,20 @@ def write_event(event_type: str, data: dict = None):
         f.write(json.dumps(event) + "\n")
 
 
+def detach_stdio():
+    """Loest den Daemon von den Ausgaben des Aufrufers.
+
+    Der Daemon erbte die Pipes von stt-hotkey-start.cjs und hielt sie offen,
+    solange er lief: der Wrapper bekam das Ende von python3 nie mit und
+    kehrte nicht zurueck. Meldungen stehen weiterhin in der Log-Datei.
+    """
+    devnull = os.open(os.devnull, os.O_RDWR)
+    for fd in (0, 1, 2):
+        os.dup2(devnull, fd)
+    if devnull > 2:
+        os.close(devnull)
+
+
 class STTHotkeyDaemon:
     def __init__(self):
         self.recording = False
@@ -101,11 +122,8 @@ class STTHotkeyDaemon:
             log(f"Lade Modell: {MODEL}...")
             write_status("loading_model")
 
-            # Bestimme Modell-Pfad
-            if MODEL.startswith("distil"):
-                model_name = f"Systran/faster-{MODEL}-whisper-large-v3"
-            else:
-                model_name = MODEL
+            # faster-whisper loest die Kurznamen selbst zum passenden Repo auf
+            model_name = MODEL_NAMES.get(MODEL, MODEL)
 
             self.model = WhisperModel(
                 model_name,
@@ -399,6 +417,12 @@ Transkript wird nach /tmp/stt_transcript.txt geschrieben.
         if os.fork() > 0:
             time.sleep(0.5)  # Kurz warten bis Daemon gestartet
             pid = is_running()
+            if not pid:
+                print(json.dumps({
+                    "success": False,
+                    "message": f"Daemon konnte nicht gestartet werden, siehe {LOG_FILE}"
+                }))
+                return
             print(json.dumps({
                 "success": True,
                 "message": "STT Hotkey Daemon gestartet",
@@ -414,6 +438,7 @@ Transkript wird nach /tmp/stt_transcript.txt geschrieben.
 
         # Daemon-Prozess
         os.setsid()
+        detach_stdio()
         daemon = STTHotkeyDaemon()
         daemon.run()
 

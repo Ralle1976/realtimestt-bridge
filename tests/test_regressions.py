@@ -6,9 +6,12 @@ models--<org>--<name>/snapshots/<revision>/model.bin
 """
 
 import json
+import os
 import sys
+import time
 from types import SimpleNamespace
 
+import stt_hotkey_daemon
 import stt_model_cache
 import stt_model_downloader
 
@@ -131,3 +134,66 @@ def test_status_action_on_a_fresh_home(sandbox, monkeypatch, capsys):
     assert status["free_space_mb"] > 0
     assert status["internet_available"] is False
     assert status["selected_model"] == "tiny"
+
+
+def _fake_whisper(monkeypatch, loaded):
+    """Make faster_whisper.WhisperModel only record the model it is given."""
+    fake_module = SimpleNamespace(
+        WhisperModel=lambda name, device, compute_type: loaded.append(name)
+    )
+    monkeypatch.setitem(sys.modules, "faster_whisper", fake_module)
+
+
+def test_daemon_loads_default_model(sandbox, monkeypatch):
+    """The daemon asked for Systran/faster-distil-de-whisper-large-v3.
+
+    No such repository exists, so the daemon could never load its default model.
+    """
+    loaded = []
+    _fake_whisper(monkeypatch, loaded)
+    monkeypatch.setattr(stt_hotkey_daemon, "MODEL", "distil-de")
+
+    assert stt_hotkey_daemon.STTHotkeyDaemon().load_model() is True
+    assert loaded == ["large-v3-turbo"]
+
+
+def test_daemon_start_detaches_child(sandbox, monkeypatch, capsys):
+    """The forked daemon kept stdout/stderr of the caller open.
+
+    stt-hotkey-start.cjs waits for the pipes to close, so /stt-hotkey-start
+    never returned while the daemon was running.
+    """
+    stdio = sandbox.root / "stdio.txt"
+
+    class FakeDaemon:
+        def run(self):
+            stdio.write_text(" ".join(os.readlink(f"/dev/fd/{fd}") for fd in (1, 2)))
+            stt_hotkey_daemon.PID_FILE.write_text(str(os.getpid()))
+            time.sleep(1)
+            os._exit(0)
+
+    monkeypatch.setattr(stt_hotkey_daemon, "STTHotkeyDaemon", FakeDaemon)
+    monkeypatch.setattr(sys, "argv", ["stt_hotkey_daemon.py", "start"])
+
+    stt_hotkey_daemon.main()
+
+    result = json.loads(capsys.readouterr().out)
+    assert result["success"] is True, result
+    assert isinstance(result["pid"], int)
+    assert stdio.read_text() == "/dev/null /dev/null"
+
+
+def test_daemon_start_reports_dead_child(sandbox, monkeypatch, capsys):
+    """start answered success although no daemon was left running."""
+
+    class DeadDaemon:
+        def run(self):
+            os._exit(1)
+
+    monkeypatch.setattr(stt_hotkey_daemon, "STTHotkeyDaemon", DeadDaemon)
+    monkeypatch.setattr(sys, "argv", ["stt_hotkey_daemon.py", "start"])
+
+    stt_hotkey_daemon.main()
+
+    result = json.loads(capsys.readouterr().out)
+    assert result["success"] is False

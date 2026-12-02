@@ -98,13 +98,19 @@ async function main() {
     stderr += data.toString();
   });
 
+  let timer;
   await new Promise((resolve) => {
     child.on("close", resolve);
     child.on("error", resolve);
     // Timeout after 3 seconds
-    setTimeout(resolve, 3000);
+    timer = setTimeout(resolve, 3000);
   });
+  clearTimeout(timer);
 
+  // The forked daemon inherits both pipes and keeps them open for as long as
+  // it runs. Closing them here lets this process exit; unref() alone does not.
+  child.stdout.destroy();
+  child.stderr.destroy();
   child.unref();
 
   // Check if started successfully
