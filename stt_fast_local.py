@@ -25,7 +25,7 @@ Environment Variables:
   STT_MAX_SECONDS - Maximum recording time in seconds, default: 60
   STT_SILENCE_THRESHOLD - Silence duration to stop recording, default: 2.0
   STT_MODEL - Whisper model: "tiny", "base", "small", "distil-de", "distil-en"
-             default: "distil-de" (optimized for German)
+             default: "tiny"
 """
 
 import io
