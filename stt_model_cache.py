@@ -75,6 +75,10 @@ def get_model_cache_dir(model_key):
             HF_CACHE_DIR / f"models--mobiuslabsgmbh--faster-whisper-{hf_id}",
             HF_CACHE_DIR / f"models--openai--whisper-{hf_id}",
         ]
+        if hf_id == "distil-large-v3":
+            # faster-whisper downloads this model from a differently named repo
+            distil_dir = HF_CACHE_DIR / "models--Systran--faster-distil-whisper-large-v3"
+            possible_dirs.insert(0, distil_dir)
         for d in possible_dirs:
             if d.exists():
                 return d

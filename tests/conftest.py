@@ -1,0 +1,94 @@
+"""Shared fixtures for the Linux test suite.
+
+Every test runs inside a sandbox: HOME points to a temporary directory, the
+working directory is switched into it, the STT_* / API-key environment is
+cleared, network access is disabled and the path constants of the scripts are
+rebound. A test therefore cannot touch the real user state that these scripts
+manage by default: ~/.config/claude-stt, the HuggingFace model cache,
+~/.claude/stt_* and the /tmp/stt_* daemon files.
+"""
+
+import importlib
+import os
+import pathlib
+import socket
+import tempfile
+from types import SimpleNamespace
+
+import pytest
+
+# Script modules and the path constants they compute at import time,
+# each relative to the sandbox HOME.
+_PATH_CONSTANTS = {
+    "stt_models": {
+        "HF_CACHE_DIR": ".cache/huggingface/hub",
+        "CONFIG_DIR": ".config/claude-stt",
+        "SELECTED_MODEL_FILE": ".config/claude-stt/selected_model",
+    },
+    "stt_model_downloader": {
+        "HF_CACHE_DIR": ".cache/huggingface/hub",
+        "CONFIG_DIR": ".config/claude-stt",
+        "SELECTED_MODEL_FILE": ".config/claude-stt/selected_model",
+    },
+    "stt_model_cache": {
+        "HF_CACHE_DIR": ".cache/huggingface/hub",
+    },
+    "stt_hotkey_daemon": {
+        "PID_FILE": "run/stt_daemon.pid",
+        "STATUS_FILE": "run/stt_status",
+        "TRANSCRIPT_FILE": "run/stt_transcript.txt",
+        "START_TRIGGER": "run/stt_start",
+        "STOP_TRIGGER": "run/stt_stop",
+        "EVENTS_FILE": ".claude/stt_events.jsonl",
+        "LOG_FILE": ".claude/stt_hotkey.log",
+    },
+}
+
+_INHERITED_ENV = ("OPENAI_API_KEY", "HF_HOME", "HUGGINGFACE_HUB_CACHE")
+
+
+class NetworkBlockedError(OSError):
+    """Raised instead of opening a connection.
+
+    An OSError, because that is what the scripts handle as a failed connection.
+    """
+
+
+def _no_network(*_args, **_kwargs):
+    raise NetworkBlockedError("network access is not allowed in tests")
+
+
+class _NoNetworkSocket:
+    """Stand-in for socket.socket so that direct socket creation fails too."""
+
+    def __init__(self, *_args, **_kwargs):
+        raise NetworkBlockedError("network access is not allowed in tests")
+
+
+@pytest.fixture(autouse=True)
+def sandbox(tmp_path, monkeypatch):
+    """Isolate a test from the real HOME, network and STT environment."""
+    home = tmp_path / "home"
+    home.mkdir()
+
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setattr(pathlib.Path, "home", staticmethod(lambda: home))
+    monkeypatch.chdir(tmp_path)
+
+    for name in list(os.environ):
+        if name.startswith("STT_") or name in _INHERITED_ENV:
+            monkeypatch.delenv(name)
+
+    monkeypatch.setattr(socket, "create_connection", _no_network)
+    monkeypatch.setattr(socket, "socket", _NoNetworkSocket)
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+
+    paths = {"home": home, "root": tmp_path}
+    for module_name, constants in _PATH_CONSTANTS.items():
+        module = importlib.import_module(module_name)
+        for constant, relative in constants.items():
+            target = home / relative
+            monkeypatch.setattr(module, constant, target)
+            paths[constant] = target
+
+    return SimpleNamespace(**paths)
