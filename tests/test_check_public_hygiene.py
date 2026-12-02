@@ -191,9 +191,12 @@ def test_agent_artifact_names(repo, name):
         ("tls/cert.key", KEY_FILE),
         ("keystore.p12", KEY_FILE),
         ("bundle.pfx", KEY_FILE),
+        ("server.ppk", KEY_FILE),
+        ("latest.pem", KEY_FILE),
         ("server.example.pem", None),
         ("cert.sample.key", None),
         ("ca.template.p12", None),
+        ("my-test.pem", None),
     ],
 )
 def test_key_file_names(repo, name, reason):
