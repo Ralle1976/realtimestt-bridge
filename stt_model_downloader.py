@@ -17,7 +17,6 @@ Verwendung:
 """
 
 import json
-import os
 import shutil
 import socket
 import sys
@@ -84,8 +83,14 @@ def check_internet_connection(timeout=5):
 
 def get_free_disk_space_mb():
     """Gibt freien Speicherplatz in MB zurueck."""
-    stat = os.statvfs(str(HF_CACHE_DIR.parent))
-    return (stat.f_frsize * stat.f_bavail) // (1024 * 1024)
+    # Before the first download the cache directory does not exist yet: measure
+    # the closest existing parent, which lies on the same filesystem. Use
+    # shutil.disk_usage because os.statvfs is not available on Windows.
+    directory = HF_CACHE_DIR
+    while not directory.exists():
+        directory = directory.parent
+    usage = shutil.disk_usage(str(directory))
+    return usage.free // (1024 * 1024)
 
 
 def get_model_cache_dir(model_key):
