@@ -161,7 +161,10 @@ def list_working_tree_files(root: pathlib.Path) -> list[pathlib.Path]:
                 files.append(p)
         return sorted(files)
     except Exception:
-        skip_dirs = {".git", "node_modules", ".venv", "venv", "__pycache__"}
+        # Without git there are no ignore rules: leave out what .gitignore keeps out
+        skip_dirs = {
+            ".git", "node_modules", ".venv", "venv", "__pycache__", ".pytest_cache", ".ruff_cache",
+        }
         files = []
         for p in sorted(root.rglob("*")):
             if any(part in skip_dirs for part in p.parts):
