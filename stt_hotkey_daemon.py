@@ -363,7 +363,9 @@ def get_status():
     """Liest aktuellen Status"""
     if STATUS_FILE.exists():
         try:
-            return json.loads(STATUS_FILE.read_text())
+            status = json.loads(STATUS_FILE.read_text())
+            if isinstance(status, dict):
+                return status
         except (OSError, ValueError):
             pass
     return {"status": "not_running"}
@@ -374,10 +376,21 @@ def is_running():
     if PID_FILE.exists():
         try:
             pid = int(PID_FILE.read_text().strip())
-            os.kill(pid, 0)  # Prueft ob Prozess existiert
-            return pid
+            # Signal 0 prueft nur die Existenz; fuer pid <= 0 traf es eine ganze
+            # Prozessgruppe
+            if pid > 0:
+                os.kill(pid, 0)
+                return pid
+        except PermissionError:
+            # Ein Prozess, den wir nicht signalisieren duerfen, ist nicht unser Daemon
+            pass
         except (ProcessLookupError, ValueError):
+            pass
+        try:
             PID_FILE.unlink()
+        except OSError:
+            # In /tmp gehoert das Leftover jemand anderem
+            pass
     return None
 
 
