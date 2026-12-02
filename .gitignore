@@ -13,6 +13,13 @@ venv/
 stt_daemon.log
 stt_triggers.jsonl
 
+# Runtime pid file written by stt-arm.cjs into the plugin root
+stt_daemon.pid
+
+# Test and lint tooling
+.pytest_cache/
+.ruff_cache/
+
 # OS
 .DS_Store
 Thumbs.db

@@ -56,7 +56,7 @@ def check_dependencies():
         missing.append("pyaudio")
 
     try:
-        from faster_whisper import WhisperModel
+        from faster_whisper import WhisperModel  # noqa: F401 -- availability probe
     except ImportError:
         missing.append("faster-whisper")
 
@@ -74,16 +74,17 @@ def check_dependencies():
 
 def record_audio(max_seconds: float = 60.0, silence_threshold: float = 2.0) -> bytes:
     """Record audio from microphone until silence is detected."""
-    import pyaudio
-    import struct
     import math
+    import struct
+
+    import pyaudio
 
     p = pyaudio.PyAudio()
 
     try:
         default_device = p.get_default_input_device_info()
         device_index = default_device['index']
-    except IOError:
+    except OSError as exc:
         device_index = None
         for i in range(p.get_device_count()):
             dev = p.get_device_info_by_index(i)
@@ -93,7 +94,7 @@ def record_audio(max_seconds: float = 60.0, silence_threshold: float = 2.0) -> b
 
         if device_index is None:
             p.terminate()
-            raise RuntimeError("No audio input device found")
+            raise RuntimeError("No audio input device found") from exc
 
     stream = p.open(
         format=FORMAT_PYAUDIO,
@@ -261,7 +262,7 @@ def transcribe_local(audio_data: bytes, language: str = None, model_size: str = 
     finally:
         try:
             Path(tmp_path).unlink()
-        except:
+        except OSError:
             pass
 
 

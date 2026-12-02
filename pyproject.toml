@@ -1,0 +1,19 @@
+# Tool configuration only: this repository is a collection of standalone
+# scripts, not an installable package.
+
+[tool.ruff]
+line-length = 100
+target-version = "py38"
+
+[tool.ruff.lint]
+# E/W: pycodestyle, F: pyflakes, B: bugbear, I: import order, UP: pyupgrade
+select = ["E", "F", "W", "B", "I", "UP"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+# Lets tests import the top-level stt_*.py scripts as plain modules.
+pythonpath = ["."]
+addopts = "-ra --strict-markers"
+markers = [
+    "node: requires the Node.js runtime (wrapper tests)",
+]

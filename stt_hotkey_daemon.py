@@ -54,7 +54,7 @@ def log(msg):
         LOG_FILE.parent.mkdir(parents=True, exist_ok=True)
         with open(LOG_FILE, "a") as f:
             f.write(log_msg + "\n")
-    except:
+    except OSError:
         pass
 
 
@@ -133,8 +133,8 @@ class STTHotkeyDaemon:
                 return
 
             try:
+                import numpy as np  # noqa: F401 -- availability probe
                 import sounddevice as sd
-                import numpy as np
 
                 self.recording = True
                 self.audio_frames = []
@@ -268,7 +268,7 @@ class STTHotkeyDaemon:
         """Optionaler evdev-basierter Hotkey-Listener"""
         try:
             import evdev
-            from evdev import InputDevice, categorize, ecodes
+            from evdev import categorize, ecodes
 
             # Finde Tastatur
             devices = [evdev.InputDevice(path) for path in evdev.list_devices()]
@@ -346,7 +346,7 @@ def get_status():
     if STATUS_FILE.exists():
         try:
             return json.loads(STATUS_FILE.read_text())
-        except:
+        except (OSError, ValueError):
             pass
     return {"status": "not_running"}
 

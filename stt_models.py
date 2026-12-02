@@ -17,7 +17,6 @@ Selected model is stored in: ~/.config/claude-stt/selected_model
 """
 
 import json
-import os
 import sys
 from pathlib import Path
 
@@ -222,7 +221,10 @@ def select_model(model: str) -> dict:
         return {
             "success": False,
             "error": "not_downloaded",
-            "message": f"Modell '{model}' ist nicht heruntergeladen. Bitte zuerst herunterladen mit: action='download', model='{model}'"
+            "message": (
+                f"Modell '{model}' ist nicht heruntergeladen. Bitte zuerst herunterladen "
+                f"mit: action='download', model='{model}'"
+            )
         }
 
     set_selected_model(model)
@@ -285,7 +287,6 @@ def remove_model(model: str) -> dict:
 def format_model_list() -> str:
     """Format model list for display."""
     status = get_all_model_status()
-    selected = get_selected_model()
 
     lines = []
     lines.append("=" * 70)
@@ -309,9 +310,12 @@ def format_model_list() -> str:
         if info["recommended"]:
             name_str = f"*{model_name}"
 
-        desc = info["description"][:30] + "..." if len(info["description"]) > 30 else info["description"]
+        description = info["description"]
+        desc = description[:30] + "..." if len(description) > 30 else description
 
-        lines.append(f"{name_str:<12} {status_str:<12} {info['size']:<10} {info['speed']:<12} {desc}")
+        lines.append(
+            f"{name_str:<12} {status_str:<12} {info['size']:<10} {info['speed']:<12} {desc}"
+        )
 
     lines.append("-" * 70)
     lines.append("")
@@ -324,7 +328,7 @@ def format_model_list() -> str:
     lines.append('  Entfernen: {"action": "remove", "model": "<name>"}')
     lines.append('  Status:    {"action": "status"}')
     lines.append("")
-    lines.append(f"Empfehlung fur Deutsch: distil-de (schnell & genau)")
+    lines.append("Empfehlung fur Deutsch: distil-de (schnell & genau)")
     lines.append("=" * 70)
 
     return "\n".join(lines)
@@ -406,7 +410,10 @@ def main():
         print(json.dumps({
             "success": False,
             "error": "invalid_action",
-            "message": f"Unbekannte Aktion: {action}. Verfugbar: list, status, download, select, remove"
+            "message": (
+                f"Unbekannte Aktion: {action}. "
+                "Verfugbar: list, status, download, select, remove"
+            )
         }))
 
 

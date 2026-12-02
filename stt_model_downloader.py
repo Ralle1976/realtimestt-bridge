@@ -78,7 +78,7 @@ def check_internet_connection(timeout=5):
     try:
         socket.create_connection(("huggingface.co", 443), timeout=timeout)
         return True
-    except (socket.timeout, socket.error):
+    except (OSError, socket.timeout):
         return False
 
 
@@ -96,7 +96,10 @@ def get_model_cache_dir(model_key):
     hf_id = MODELS[model_key]["hf_id"]
 
     # Standard-Modelle werden von Systran gehostet
-    if "/" not in hf_id and hf_id in ["tiny", "base", "small", "medium", "large-v3", "large-v3-turbo", "distil-large-v3"]:
+    short_names = [
+        "tiny", "base", "small", "medium", "large-v3", "large-v3-turbo", "distil-large-v3"
+    ]
+    if "/" not in hf_id and hf_id in short_names:
         # faster-whisper verwendet verschiedene Repos
         possible_dirs = [
             HF_CACHE_DIR / f"models--Systran--faster-whisper-{hf_id}",
@@ -166,7 +169,7 @@ def download_model(model_key):
     # 3. Bereinige eventuelle korrupte Downloads
     cache_dir = get_model_cache_dir(model_key)
     if cache_dir and cache_dir.exists():
-        print(f"Bereinige unvollstaendigen Download...", file=sys.stderr)
+        print("Bereinige unvollstaendigen Download...", file=sys.stderr)
         clean_model_cache(model_key)
 
     # 4. Pruefe Internet-Verbindung
@@ -187,7 +190,10 @@ def download_model(model_key):
         return {
             "success": False,
             "error": "insufficient_space",
-            "message": f"Nicht genuegend Speicherplatz. Benoetigt: {required_mb} MB, Verfuegbar: {free_mb} MB"
+            "message": (
+                f"Nicht genuegend Speicherplatz. Benoetigt: {required_mb} MB, "
+                f"Verfuegbar: {free_mb} MB"
+            )
         }
 
     # 6. Lade Modell herunter
@@ -200,14 +206,17 @@ def download_model(model_key):
         from faster_whisper import WhisperModel
 
         # Der WhisperModel Constructor laedt das Modell automatisch herunter
-        model = WhisperModel(hf_id, device="cpu", compute_type="int8")
+        WhisperModel(hf_id, device="cpu", compute_type="int8")
 
         # Pruefe ob Download erfolgreich
         if not is_model_downloaded(model_key):
             return {
                 "success": False,
                 "error": "download_incomplete",
-                "message": "Download abgeschlossen, aber Modell-Dateien fehlen. Bitte erneut versuchen."
+                "message": (
+                    "Download abgeschlossen, aber Modell-Dateien fehlen. "
+                    "Bitte erneut versuchen."
+                )
             }
 
         return {
@@ -234,7 +243,10 @@ def download_model(model_key):
             return {
                 "success": False,
                 "error": "download_failed",
-                "message": f"Download fehlgeschlagen - Modell-Dateien unvollstaendig. Cache wurde bereinigt. Bitte erneut versuchen."
+                "message": (
+                    "Download fehlgeschlagen - Modell-Dateien unvollstaendig. "
+                    "Cache wurde bereinigt. Bitte erneut versuchen."
+                )
             }
         elif "ConnectionError" in error_msg or "timeout" in error_msg.lower():
             return {
@@ -305,7 +317,7 @@ def download_all_models():
         if not is_model_downloaded(m) and m != "turbo"  # turbo ist Alias
     )
 
-    print(f"\n=== Download aller STT-Modelle ===", file=sys.stderr)
+    print("\n=== Download aller STT-Modelle ===", file=sys.stderr)
     print(f"Zu laden: {total_size_mb} MB total\n", file=sys.stderr)
 
     for model_key in MODELS:
@@ -321,20 +333,24 @@ def download_all_models():
             results.append({"model": model_key, "status": "skipped"})
             continue
 
-        print(f"\n[{total}] Lade {model_key} ({MODELS[model_key]['size_mb']} MB)...", file=sys.stderr)
+        size_mb = MODELS[model_key]["size_mb"]
+        print(f"\n[{total}] Lade {model_key} ({size_mb} MB)...", file=sys.stderr)
         result = download_model(model_key)
 
         if result.get("success"):
             success += 1
             results.append({"model": model_key, "status": "success"})
-            print(f"    --> OK", file=sys.stderr)
+            print("    --> OK", file=sys.stderr)
         else:
             results.append({"model": model_key, "status": "failed", "error": result.get("error")})
             print(f"    --> FEHLER: {result.get('message')}", file=sys.stderr)
 
     return {
         "success": True,
-        "message": f"Download abgeschlossen: {success} erfolgreich, {skipped} uebersprungen, {total - success - skipped} fehlgeschlagen",
+        "message": (
+            f"Download abgeschlossen: {success} erfolgreich, {skipped} uebersprungen, "
+            f"{total - success - skipped} fehlgeschlagen"
+        ),
         "total": total,
         "success_count": success,
         "skipped_count": skipped,
@@ -356,7 +372,10 @@ def select_model(model_key):
         return {
             "success": False,
             "error": "not_downloaded",
-            "message": f"Modell '{model_key}' ist nicht heruntergeladen. Bitte zuerst herunterladen."
+            "message": (
+                f"Modell '{model_key}' ist nicht heruntergeladen. "
+                "Bitte zuerst herunterladen."
+            )
         }
 
     set_selected_model(model_key)
@@ -426,7 +445,10 @@ def main():
             print(json.dumps({
                 "success": False,
                 "error": "missing_model",
-                "message": "Bitte Modell angeben: python3 stt_model_downloader.py download distil-de"
+                "message": (
+                    "Bitte Modell angeben: "
+                    "python3 stt_model_downloader.py download distil-de"
+                )
             }))
             return
         result = download_model(model_key)
@@ -470,7 +492,10 @@ def main():
         print(json.dumps({
             "success": False,
             "error": "invalid_action",
-            "message": f"Unbekannte Aktion: {action}. Verfuegbar: list, status, download, download-all, select, clean"
+            "message": (
+                f"Unbekannte Aktion: {action}. "
+                "Verfuegbar: list, status, download, download-all, select, clean"
+            )
         }))
 
 

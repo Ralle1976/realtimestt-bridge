@@ -49,7 +49,7 @@ def check_dependencies():
         missing.append("pyaudio")
 
     try:
-        import openai
+        import openai  # noqa: F401 -- import is the availability probe
     except ImportError:
         missing.append("openai")
 
@@ -57,7 +57,10 @@ def check_dependencies():
         return {
             "success": False,
             "error": "missing_dependencies",
-            "message": f"Missing packages: {', '.join(missing)}. Install with: pip install {' '.join(missing)}",
+            "message": (
+                f"Missing packages: {', '.join(missing)}. "
+                f"Install with: pip install {' '.join(missing)}"
+            ),
             "retryable": False
         }
 
@@ -70,9 +73,10 @@ def record_audio(max_seconds: float = 60.0, silence_threshold: float = 2.0) -> b
 
     Uses simple RMS-based silence detection for fast response.
     """
-    import pyaudio
-    import struct
     import math
+    import struct
+
+    import pyaudio
 
     p = pyaudio.PyAudio()
 
@@ -80,7 +84,7 @@ def record_audio(max_seconds: float = 60.0, silence_threshold: float = 2.0) -> b
     try:
         default_device = p.get_default_input_device_info()
         device_index = default_device['index']
-    except IOError:
+    except OSError as exc:
         # Fallback to first available input device
         device_index = None
         for i in range(p.get_device_count()):
@@ -91,7 +95,7 @@ def record_audio(max_seconds: float = 60.0, silence_threshold: float = 2.0) -> b
 
         if device_index is None:
             p.terminate()
-            raise RuntimeError("No audio input device found")
+            raise RuntimeError("No audio input device found") from exc
 
     stream = p.open(
         format=FORMAT_PYAUDIO,
@@ -163,7 +167,10 @@ def transcribe_with_openai(audio_data: bytes, language: str = None) -> dict:
         return {
             "success": False,
             "error": "auth",
-            "message": "OPENAI_API_KEY environment variable not set. Set it with: export OPENAI_API_KEY='your-key'",
+            "message": (
+                "OPENAI_API_KEY environment variable not set. "
+                "Set it with: export OPENAI_API_KEY='your-key'"
+            ),
             "retryable": False
         }
 
@@ -231,7 +238,7 @@ def transcribe_with_openai(audio_data: bytes, language: str = None) -> dict:
         # Clean up temp file
         try:
             Path(tmp_path).unlink()
-        except:
+        except OSError:
             pass
 
 
