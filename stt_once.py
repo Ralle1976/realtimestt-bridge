@@ -72,8 +72,9 @@ def main():
         try:
             recorder.text(on_text, timeout=0.1)
         except Exception:
-            # Swallow occasional timing issues; loop will exit by timeouts
-            pass
+            # Swallow occasional timing issues; loop will exit by timeouts.
+            # Wait like a call would: a broken recorder must not spin the CPU.
+            time.sleep(0.1)
 
     full_transcript = " ".join(transcript_parts).strip()
     if not full_transcript:
