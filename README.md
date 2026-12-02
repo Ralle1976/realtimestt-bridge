@@ -187,7 +187,7 @@ realtimestt-bridge/
 ├── stt_hotkey_daemon.py       # Hotkey daemon, runs without Claude Code
 ├── stt_model_downloader.py    # Model download and selection (CLI)
 ├── stt_model_cache.py         # Model catalog and cache directory
-├── stt_models.py              # Model manager with an interactive menu
+├── stt_models.py              # Model manager: list, status, download, select, remove
 ├── agents/stt-agent.md        # Agent instructions
 ├── scripts/check_public_hygiene.py  # Zero-leak check of the public repo
 ├── tests/                     # Test suite, see CONTRIBUTING.md

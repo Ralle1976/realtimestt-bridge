@@ -101,7 +101,8 @@ def is_model_downloaded(model_key):
 
     for snapshot in snapshots_dir.iterdir():
         if snapshot.is_dir():
-            # Pruefe auf model.bin (CTranslate2) oder pytorch_model.bin
+            # Pruefe auf model.bin (CTranslate2); pytorch_model.bin kann
+            # faster-whisper nicht laden
             model_files = list(snapshot.glob("model*.bin"))
             if model_files:
                 return True

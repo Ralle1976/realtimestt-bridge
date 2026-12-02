@@ -388,6 +388,16 @@ def main():
                 "message": "Bitte Modell angeben"
             }))
             return
+        if model_key not in MODELS:
+            print(json.dumps({
+                "success": False,
+                "error": "invalid_model",
+                "message": (
+                    f"Unbekanntes Modell: {model_key}. "
+                    f"Verfuegbar: {', '.join(MODELS.keys())}"
+                )
+            }, indent=2))
+            return
         if clean_model_cache(model_key):
             print(json.dumps({
                 "success": True,

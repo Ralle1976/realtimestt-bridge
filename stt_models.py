@@ -5,7 +5,7 @@ STT Model Manager - Download, List, and Select Whisper Models
 Manages faster-whisper models for Speech-to-Text functionality.
 
 Usage:
-  python3 stt_models.py                    # Interactive menu
+  python3 stt_models.py                    # Prints the model list
   python3 stt_models.py '{"action": "list"}'
   python3 stt_models.py '{"action": "status"}'
   python3 stt_models.py '{"action": "download", "model": "distil-de"}'
@@ -58,7 +58,9 @@ MODELS = {
         "description": "Beste Qualitat (langsam auf CPU)"
     },
     "distil-de": {
-        "hf_id": "primeline/whisper-large-v3-turbo-german",
+        # The same CTranslate2 repository stt_fast_local.py and the downloader use;
+        # the transformers-only repos have no model.bin for faster-whisper
+        "hf_id": "mobiuslabsgmbh/faster-whisper-large-v3-turbo",
         "size": "1.5 GB",
         "speed": "~0.5-1s",
         "quality": "Excellent",
@@ -67,7 +69,7 @@ MODELS = {
         "language": "de"
     },
     "distil-en": {
-        "hf_id": "distil-whisper/distil-large-v3",
+        "hf_id": "Systran/faster-distil-whisper-large-v3",
         "size": "1.5 GB",
         "speed": "~0.5-1s",
         "quality": "Excellent",
@@ -75,7 +77,7 @@ MODELS = {
         "language": "en"
     },
     "distil-large": {
-        "hf_id": "distil-whisper/distil-large-v3",
+        "hf_id": "Systran/faster-distil-whisper-large-v3",
         "size": "1.5 GB",
         "speed": "~0.5-1s",
         "quality": "Excellent",
@@ -121,7 +123,7 @@ def is_model_downloaded(model: str) -> bool:
 
     # HuggingFace stores models in directories like:
     # models--Systran--faster-whisper-tiny
-    # models--primeline--whisper-large-v3-turbo-german
+    # models--Systran--faster-distil-whisper-large-v3
     dir_name = f"models--{hf_id.replace('/', '--')}"
     model_dir = HF_CACHE_DIR / dir_name
 
@@ -132,8 +134,10 @@ def is_model_downloaded(model: str) -> bool:
     snapshots_dir = model_dir / "snapshots"
     if snapshots_dir.exists():
         # Check if any snapshot directory has files
+        # Check if any snapshot directory holds the model weights; a snapshot
+        # without them is an interrupted download
         for snapshot in snapshots_dir.iterdir():
-            if snapshot.is_dir() and any(snapshot.iterdir()):
+            if snapshot.is_dir() and any(snapshot.glob("model*.bin")):
                 return True
 
     return False
@@ -261,8 +265,10 @@ def remove_model(model: str) -> dict:
         import shutil
         shutil.rmtree(model_dir)
 
-        # If removed model was selected, reset to default
-        if get_selected_model() == model:
+        # If the active model lives in the removed directory, reset to default
+        # (distil-en and distil-large share one)
+        selected = get_selected_model()
+        if selected in MODELS and MODELS[selected]["hf_id"] == hf_id:
             # Find another downloaded model or reset to tiny
             for m in MODELS:
                 if is_model_downloaded(m):
@@ -357,8 +363,15 @@ def main():
         else:
             input_data = {"action": "list"}
 
+    # JSON that is not an object (a list, a string, a number, null) carries no action
+    if not isinstance(input_data, dict):
+        input_data = {"action": "list"}
+
     action = input_data.get("action", "list")
     model = input_data.get("model")
+    # A model that is not a string names no model
+    if not isinstance(model, str):
+        model = None
 
     if action == "list":
         # Human-readable list
