@@ -1,0 +1,114 @@
+"""
+STT model catalog and local model cache.
+
+Shared by the model management scripts: the catalog of selectable
+Whisper models with their HuggingFace IDs, the resolution of a model to
+its cache directory, the download state and the removal of broken downloads.
+"""
+
+import shutil
+from pathlib import Path
+
+# Modell-Definitionen mit korrekten HuggingFace IDs
+MODELS = {
+    "tiny": {
+        "hf_id": "tiny",
+        "size_mb": 39,
+        "description": "Schnellstes, Basis-Qualitaet"
+    },
+    "base": {
+        "hf_id": "base",
+        "size_mb": 142,
+        "description": "Gute Balance"
+    },
+    "small": {
+        "hf_id": "small",
+        "size_mb": 466,
+        "description": "Bessere Qualitaet"
+    },
+    "medium": {
+        "hf_id": "medium",
+        "size_mb": 1500,
+        "description": "Hohe Qualitaet"
+    },
+    "large-v3": {
+        "hf_id": "large-v3",
+        "size_mb": 3100,
+        "description": "Beste Qualitaet (langsam auf CPU)"
+    },
+    "distil-de": {
+        "hf_id": "large-v3-turbo",
+        "size_mb": 1600,
+        "description": "EMPFOHLEN fuer Deutsch! Turbo-optimiert",
+        "recommended": True
+    },
+    "distil-en": {
+        "hf_id": "distil-large-v3",
+        "size_mb": 1500,
+        "description": "Beste Wahl fuer Englisch"
+    },
+    "turbo": {
+        "hf_id": "large-v3-turbo",
+        "size_mb": 1600,
+        "description": "Alias fuer distil-de"
+    }
+}
+
+HF_CACHE_DIR = Path.home() / ".cache" / "huggingface" / "hub"
+
+
+def get_model_cache_dir(model_key):
+    """Gibt den Cache-Pfad fuer ein Modell zurueck."""
+    if model_key not in MODELS:
+        return None
+
+    hf_id = MODELS[model_key]["hf_id"]
+
+    # Standard-Modelle werden von Systran gehostet
+    short_names = [
+        "tiny", "base", "small", "medium", "large-v3", "large-v3-turbo", "distil-large-v3"
+    ]
+    if "/" not in hf_id and hf_id in short_names:
+        # faster-whisper verwendet verschiedene Repos
+        possible_dirs = [
+            HF_CACHE_DIR / f"models--Systran--faster-whisper-{hf_id}",
+            HF_CACHE_DIR / f"models--mobiuslabsgmbh--faster-whisper-{hf_id}",
+            HF_CACHE_DIR / f"models--openai--whisper-{hf_id}",
+        ]
+        for d in possible_dirs:
+            if d.exists():
+                return d
+        # Default
+        return HF_CACHE_DIR / f"models--Systran--faster-whisper-{hf_id}"
+    else:
+        return HF_CACHE_DIR / f"models--{hf_id.replace('/', '--')}"
+
+
+def is_model_downloaded(model_key):
+    """Prueft ob ein Modell vollstaendig heruntergeladen ist."""
+    cache_dir = get_model_cache_dir(model_key)
+    if not cache_dir or not cache_dir.exists():
+        return False
+
+    # Pruefe ob snapshots existieren und model.bin vorhanden ist
+    snapshots_dir = cache_dir / "snapshots"
+    if not snapshots_dir.exists():
+        return False
+
+    for snapshot in snapshots_dir.iterdir():
+        if snapshot.is_dir():
+            # Pruefe auf model.bin (CTranslate2) oder pytorch_model.bin
+            model_files = list(snapshot.glob("model*.bin"))
+            if model_files:
+                return True
+
+    return False
+
+
+def clean_model_cache(model_key):
+    """Entfernt korrupten/unvollstaendigen Cache fuer ein Modell."""
+    cache_dir = get_model_cache_dir(model_key)
+    if cache_dir and cache_dir.exists():
+        shutil.rmtree(cache_dir)
+        return True
+    return False
