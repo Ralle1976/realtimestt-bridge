@@ -54,6 +54,7 @@ chmod +x "$PLUGIN_DIR/stt_cloud.py"
 echo "Made stt_cloud.py executable"
 
 # Update symlink
+mkdir -p "$COMMANDS_DIR"
 if [ -L "$COMMANDS_DIR/stt-once" ]; then
   rm "$COMMANDS_DIR/stt-once"
 fi

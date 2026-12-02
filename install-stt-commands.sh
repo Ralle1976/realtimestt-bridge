@@ -6,11 +6,21 @@
 
 set -e
 
-PLUGIN_DIR="$HOME/claude-code-multimodel/plugins/realtimestt-bridge"
+# The directory of this script is the plugin, unless STT_PLUGIN_DIR says otherwise
+PLUGIN_DIR="${STT_PLUGIN_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)}"
 COMMANDS_DIR="$HOME/.claude/commands"
 
 echo "=== RealtimeSTT Bridge - Install Commands ==="
 echo ""
+
+# Check that every command exists before anything is touched
+for command in stt-once stt-models stt-arm stt-disarm; do
+  if [ ! -f "$PLUGIN_DIR/commands/$command.cjs" ]; then
+    echo "Error: Plugin directory not found or incomplete: $PLUGIN_DIR"
+    echo "Set STT_PLUGIN_DIR to the directory of the plugin."
+    exit 1
+  fi
+done
 
 # Create commands directory if needed
 mkdir -p "$COMMANDS_DIR"
@@ -20,6 +30,9 @@ echo "Creating command symlinks..."
 
 ln -sf "$PLUGIN_DIR/commands/stt-once.cjs" "$COMMANDS_DIR/stt-once"
 echo "  /stt-once -> stt-once.cjs"
+
+ln -sf "$PLUGIN_DIR/commands/stt-models.cjs" "$COMMANDS_DIR/stt-models"
+echo "  /stt-models -> stt-models.cjs"
 
 ln -sf "$PLUGIN_DIR/commands/stt-arm.cjs" "$COMMANDS_DIR/stt-arm"
 echo "  /stt-arm -> stt-arm.cjs"
@@ -39,6 +52,7 @@ echo "=== Installation Complete ==="
 echo ""
 echo "Available commands:"
 echo "  /stt-once {}           - Single speech recognition"
+echo "  /stt-models {}         - Download, select and remove models"
 echo "  /stt-arm {}            - Start continuous listening"
 echo "  /stt-disarm {}         - Stop continuous listening"
 echo ""
