@@ -11,7 +11,7 @@
  * Recommended: "fast" for CPU-only systems without API keys
  */
 
-const { execFile, spawn } = require("node:child_process");
+const { execFile } = require("node:child_process");
 const path = require("path");
 
 // Provider script mapping

@@ -16,6 +16,7 @@ import tempfile
 from types import SimpleNamespace
 
 import pytest
+import wrapper_tools
 
 # Script modules and the path constants they compute at import time,
 # each relative to the sandbox HOME.
@@ -91,4 +92,13 @@ def sandbox(tmp_path, monkeypatch):
             monkeypatch.setattr(module, constant, target)
             paths[constant] = target
 
+    # The daemon writes its files without creating the directory, /tmp exists
+    paths["PID_FILE"].parent.mkdir(parents=True, exist_ok=True)
+
     return SimpleNamespace(**paths)
+
+
+@pytest.fixture
+def node(sandbox):
+    """Harness for the Node wrappers, see wrapper_tools.NodeHarness."""
+    return wrapper_tools.NodeHarness(sandbox.home, sandbox.root)

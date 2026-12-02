@@ -11,8 +11,9 @@ select = ["E", "F", "W", "B", "I", "UP"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-# Lets tests import the top-level stt_*.py scripts as plain modules.
-pythonpath = ["."]
+# Lets tests import the top-level stt_*.py scripts and tests/wrapper_tools.py
+# as plain modules.
+pythonpath = [".", "tests"]
 addopts = "-ra --strict-markers"
 markers = [
     "node: requires the Node.js runtime (wrapper tests)",
