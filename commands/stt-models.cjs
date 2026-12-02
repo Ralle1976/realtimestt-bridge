@@ -10,7 +10,7 @@
  * - remove <model>: Remove a downloaded model
  */
 
-const { execSync, spawn } = require("node:child_process");
+const { execSync } = require("node:child_process");
 const fs = require("fs");
 const path = require("path");
 const os = require("os");
@@ -19,7 +19,8 @@ const os = require("os");
 const CONFIG_DIR = path.join(os.homedir(), ".config", "claude-stt");
 const SELECTED_MODEL_FILE = path.join(CONFIG_DIR, "selected_model");
 
-// Model definitions
+// Model definitions. hfId goes to faster-whisper, which resolves the short
+// names itself; see REPO_OVERRIDES for where they are downloaded from.
 const MODELS = {
   // Standard Whisper models
   "tiny": {
@@ -63,22 +64,38 @@ const MODELS = {
   "distil-en": {
     size: "1.5 GB",
     description: "BEST for English! 6x faster than large",
-    hfId: "distil-whisper/distil-large-v3",
+    hfId: "distil-large-v3",
     speed: "~0.5-1s"
   },
   "distil-large": {
     size: "1.5 GB",
     description: "Multilingual distilled model",
-    hfId: "distil-whisper/distil-large-v3",
+    hfId: "distil-large-v3",
     speed: "~0.5-1s"
   }
 };
 
-// HuggingFace cache directory
+// faster-whisper downloads most short names from Systran, these two from elsewhere
+const REPO_OVERRIDES = {
+  "large-v3-turbo": "mobiuslabsgmbh/faster-whisper-large-v3-turbo",
+  "distil-large-v3": "Systran/faster-distil-whisper-large-v3"
+};
+
+// Cache directory of huggingface_hub, with its precedence
 function getHfCacheDir() {
-  return process.env.HF_HOME ||
-         process.env.HUGGINGFACE_HUB_CACHE ||
-         path.join(os.homedir(), ".cache", "huggingface", "hub");
+  if (process.env.HF_HUB_CACHE) return process.env.HF_HUB_CACHE;
+  if (process.env.HUGGINGFACE_HUB_CACHE) return process.env.HUGGINGFACE_HUB_CACHE;
+  const defaultHome = path.join(process.env.XDG_CACHE_HOME || path.join(os.homedir(), ".cache"), "huggingface");
+  const hfHome = process.env.HF_HOME || defaultHome;
+  return path.join(hfHome, "hub");
+}
+
+// Cache directory of a model
+function getModelDir(model) {
+  const repo = REPO_OVERRIDES[model.hfId] || (
+    model.hfId.includes("/") ? model.hfId : `Systran/faster-whisper-${model.hfId}`
+  );
+  return path.join(getHfCacheDir(), `models--${repo.replace("/", "--")}`);
 }
 
 // Ensure config directory exists
@@ -102,25 +119,22 @@ function setSelectedModel(modelKey) {
   fs.writeFileSync(SELECTED_MODEL_FILE, modelKey);
 }
 
-// Check if model is downloaded
+// Check if model is downloaded: only a snapshot with model.bin is usable,
+// a failed download leaves the directory behind without it
 function isModelDownloaded(modelKey) {
   const model = MODELS[modelKey];
   if (!model) return false;
 
-  const cacheDir = getHfCacheDir();
-  const hfId = model.hfId;
+  const snapshotsDir = path.join(getModelDir(model), "snapshots");
+  if (!fs.existsSync(snapshotsDir)) return false;
 
-  // Standard models are in models--<name>
-  // Custom models are in models--<org>--<name>
-  let modelDir;
-  if (hfId.includes("/")) {
-    modelDir = path.join(cacheDir, `models--${hfId.replace("/", "--")}`);
-  } else {
-    // Standard whisper models from openai
-    modelDir = path.join(cacheDir, `models--Systran--faster-whisper-${hfId}`);
+  const hasModelFile = (dir) =>
+    fs.readdirSync(dir).some((file) => file.startsWith("model") && file.endsWith(".bin"));
+  try {
+    return fs.readdirSync(snapshotsDir).some((revision) => hasModelFile(path.join(snapshotsDir, revision)));
+  } catch {
+    return false;
   }
-
-  return fs.existsSync(modelDir);
 }
 
 // List all models with status
@@ -216,8 +230,9 @@ async function downloadModel(modelKey) {
     };
   }
 
-  console.log(`\nDownloading model '${modelKey}' (${model.size})...`);
-  console.log("This may take a few minutes depending on your connection.\n");
+  // Progress goes to stderr: stdout carries the JSON result only
+  console.error(`\nDownloading model '${modelKey}' (${model.size})...`);
+  console.error("This may take a few minutes depending on your connection.\n");
 
   // Use Python to download via faster-whisper
   const pythonCode = `
@@ -233,10 +248,11 @@ except Exception as e:
 `;
 
   try {
-    execSync(`python3 -c '${pythonCode}'`, {
-      stdio: "inherit",
+    const progress = execSync(`python3 -c '${pythonCode}'`, {
+      stdio: ["ignore", "pipe", "inherit"],
       timeout: 600000 // 10 minutes
     });
+    process.stderr.write(progress);
 
     return {
       success: true,
@@ -269,15 +285,7 @@ function removeModel(modelKey) {
     };
   }
 
-  const cacheDir = getHfCacheDir();
-  const hfId = model.hfId;
-
-  let modelDir;
-  if (hfId.includes("/")) {
-    modelDir = path.join(cacheDir, `models--${hfId.replace("/", "--")}`);
-  } else {
-    modelDir = path.join(cacheDir, `models--Systran--faster-whisper-${hfId}`);
-  }
+  const modelDir = getModelDir(model);
 
   try {
     fs.rmSync(modelDir, { recursive: true, force: true });
