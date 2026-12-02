@@ -169,14 +169,30 @@ On CPU-only system (Intel i5, no GPU):
 ```
 realtimestt-bridge/
 ├── commands/
-│   ├── stt-once.cjs      # Main command (multi-provider)
-│   ├── stt-arm.cjs       # Continuous mode start
-│   └── stt-disarm.cjs    # Continuous mode stop
-├── stt_fast_local.py     # faster-whisper implementation
-├── stt_cloud.py          # OpenAI Whisper API
-├── stt_once.py           # Original RealtimeSTT
-├── stt_daemon.py         # Continuous mode daemon
-└── README.md
+│   ├── stt-once.cjs           # One-shot recognition (multi-provider)
+│   ├── stt-models.cjs         # Download, select and remove models
+│   ├── stt.cjs                # Model menu (calls stt-models)
+│   ├── stt-record.cjs         # Start/stop a hotkey recording
+│   ├── stt-hotkey-start.cjs   # Start the hotkey daemon
+│   ├── stt-hotkey-stop.cjs    # Stop the hotkey daemon
+│   ├── stt-hotkey-status.cjs  # State of the hotkey daemon
+│   ├── stt-arm.cjs            # Continuous mode start
+│   ├── stt-disarm.cjs         # Continuous mode stop
+│   └── stt-once-improved.cjs  # Cloud-enabled stt-once, used by upgrade-stt.sh
+├── stt_fast_local.py          # fast provider: faster-whisper
+├── stt_cloud.py               # cloud provider: OpenAI Whisper API
+├── stt_gemini.py              # cloud provider: Gemini CLI
+├── stt_once.py                # local provider: RealtimeSTT
+├── stt_daemon.py              # Continuous mode daemon
+├── stt_hotkey_daemon.py       # Hotkey daemon, runs without Claude Code
+├── stt_model_downloader.py    # Model download and selection (CLI)
+├── stt_model_cache.py         # Model catalog and cache directory
+├── stt_models.py              # Model manager with an interactive menu
+├── agents/stt-agent.md        # Agent instructions
+├── scripts/check_public_hygiene.py  # Zero-leak check of the public repo
+├── tests/                     # Test suite, see CONTRIBUTING.md
+├── install-stt-commands.sh    # Symlinks the commands into ~/.claude/commands
+└── upgrade-stt.sh             # Switches stt-once to the cloud-enabled version
 ```
 
 ## Changelog

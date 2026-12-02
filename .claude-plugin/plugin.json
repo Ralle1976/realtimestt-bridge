@@ -21,7 +21,7 @@
           "model": {
             "type": "string",
             "description": "Model: distil-de (BEST for German), distil-en, tiny, base, small",
-            "default": "distil-de"
+            "default": "tiny"
           },
           "language": {
             "type": "string",
