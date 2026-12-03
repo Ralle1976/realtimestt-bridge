@@ -32,11 +32,12 @@ def test_bad_setting_is_a_json_error(monkeypatch, capsys, script, name, value):
 
     script.main()
 
-    assert json.loads(capsys.readouterr().out) == {
-        "success": False,
-        "error": "invalid_config",
-        "message": "STT_MAX_SECONDS and STT_SILENCE_THRESHOLD must be numbers.",
-    }
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["success"] is False
+    assert payload["error"] == "invalid_config"
+    assert payload["retryable"] is False
+    # The message names the setting that was refused.
+    assert name in payload["message"]
 
 
 @pytest.mark.parametrize(
@@ -49,8 +50,9 @@ def test_once_bad_setting_is_a_json_error(monkeypatch, capsys, name, value):
 
     stt_once.main()
 
-    assert json.loads(capsys.readouterr().out) == {
-        "success": False,
-        "error": "invalid_config",
-        "message": "STT_MAX_SECONDS and STT_SILENCE_TIMEOUT must be numbers.",
-    }
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["success"] is False
+    assert payload["error"] == "invalid_config"
+    assert payload["retryable"] is False
+    # The message names the setting that was refused.
+    assert name in payload["message"]

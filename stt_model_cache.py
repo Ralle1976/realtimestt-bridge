@@ -7,7 +7,8 @@ its cache directory, the download state and the removal of broken downloads.
 """
 
 import shutil
-from pathlib import Path
+
+from stt_common import get_hf_cache_dir, is_path_within
 
 # Modell-Definitionen mit korrekten HuggingFace IDs
 MODELS = {
@@ -54,7 +55,7 @@ MODELS = {
     }
 }
 
-HF_CACHE_DIR = Path.home() / ".cache" / "huggingface" / "hub"
+HF_CACHE_DIR = get_hf_cache_dir()
 
 
 def get_model_cache_dir(model_key):
@@ -114,6 +115,8 @@ def clean_model_cache(model_key):
     """Entfernt korrupten/unvollstaendigen Cache fuer ein Modell."""
     cache_dir = get_model_cache_dir(model_key)
     if cache_dir and cache_dir.exists():
+        if not is_path_within(cache_dir, HF_CACHE_DIR):
+            raise ValueError(f"Refusing to delete path outside HF_CACHE_DIR: {cache_dir}")
         shutil.rmtree(cache_dir)
         return True
     return False

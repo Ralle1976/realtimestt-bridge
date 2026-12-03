@@ -3,7 +3,8 @@
 The audio hardware and the gemini CLI are faked: the stream hands out scripted
 chunks and advances a fake clock by the real duration of a chunk (1024 samples
 at 16 kHz = 64 ms), so the recording loop ends as with a microphone, but
-without real time. subprocess.run is replaced, the CLI is never executed.
+without real time. subprocess.run and the PATH lookup of the gemini binary are
+replaced, the CLI is never executed.
 """
 
 import io
@@ -22,7 +23,10 @@ CHUNK_SECONDS = stt_gemini.CHUNK / stt_gemini.RATE
 DEFAULT_DEVICE = {"index": 3, "maxInputChannels": 2}
 OUTPUT_ONLY = {"index": 0, "maxInputChannels": 0}
 MIC = {"index": 1, "maxInputChannels": 1}
-PROBE = (["gemini", "--version"], {"capture_output": True, "text": True, "timeout": 5})
+GEMINI_BIN = "gemini"
+PROBE_COMMAND = [GEMINI_BIN, "--version"]
+# The probe passes further options (encoding, errors); only these are asserted.
+PROBE_OPTIONS = {"capture_output": True, "text": True, "timeout": 5}
 
 
 def _chunk(sample):
@@ -38,6 +42,8 @@ def _fake_cli(monkeypatch, *outcomes):
     """Replace subprocess.run with a stub answering with `outcomes` (last repeats).
 
     An outcome is a (returncode, stdout, stderr) tuple or an exception to raise.
+    The gemini binary is resolved to "gemini" on PATH, so the CLI is really
+    called instead of the call being skipped as a missing dependency.
     Returns the list of (command, options) pairs the stub was called with.
     """
     calls = []
@@ -50,6 +56,7 @@ def _fake_cli(monkeypatch, *outcomes):
         returncode, stdout, stderr = outcome
         return subprocess.CompletedProcess(command, returncode, stdout=stdout, stderr=stderr)
 
+    monkeypatch.setattr(stt_gemini.shutil, "which", lambda name: GEMINI_BIN)
     monkeypatch.setattr(stt_gemini.subprocess, "run", run)
     return calls
 
@@ -153,7 +160,9 @@ def test_dependencies_present(monkeypatch):
     calls = _fake_cli(monkeypatch, (0, "gemini 0.1.0\n", ""))
 
     assert stt_gemini.check_dependencies() is None
-    assert calls == [PROBE]
+    command, options = calls[0]
+    assert command == PROBE_COMMAND
+    assert {key: options[key] for key in PROBE_OPTIONS} == PROBE_OPTIONS
     assert stt_gemini.FORMAT_PYAUDIO == 8
 
 
@@ -188,6 +197,20 @@ def test_all_missing_pieces_are_named(monkeypatch):
     result = stt_gemini.check_dependencies()
 
     assert result["message"] == "Missing: pyaudio, gemini-cli (not installed)"
+
+
+def test_cli_not_on_path_is_reported(monkeypatch):
+    """A gemini binary that is not on PATH counts as a missing dependency."""
+    _fake_pyaudio(monkeypatch)
+    _fake_cli(monkeypatch, (0, "gemini 0.1.0\n", ""))
+    monkeypatch.setattr(stt_gemini.shutil, "which", lambda name: None)
+
+    result = stt_gemini.check_dependencies()
+
+    assert result["success"] is False
+    assert result["error"] == "missing_dependencies"
+    assert result["retryable"] is False
+    assert result["message"] == "Missing: gemini-cli (not installed)"
 
 
 def test_records_from_default_input_device(monkeypatch):
@@ -293,6 +316,7 @@ def test_main_records_and_transcribes(monkeypatch, sandbox, capsys):
     assert out["transcript"] == "Hallo Welt"
     assert out["provider"] == "gemini"
     assert audio.open_kwargs["format"] == 8  # paInt16, set by check_dependencies
-    assert calls[0][0] == ["gemini", "--version"]
-    assert calls[1][0][:3] == ["gemini", "-m", "gemini-2.5-pro"]
+    assert calls[0][0] == PROBE_COMMAND
+    assert calls[1][0] == ["gemini", "-m", "gemini-2.5-pro"]
+    assert "Audio file:" in calls[1][1]["input"]
     assert list(sandbox.root.glob("tmp*.wav")) == []

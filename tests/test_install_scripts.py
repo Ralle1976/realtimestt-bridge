@@ -21,6 +21,7 @@ AUTHOR_LAYOUT = ("claude-code-multimodel", "plugins", "realtimestt-bridge")
 def copy_plugin(target):
     """Copy the scripts of the plugin to target, as an installation holds them."""
     shutil.copytree(REPO_ROOT / "commands", target / "commands")
+    shutil.copytree(REPO_ROOT / "lib", target / "lib")
     for script in REPO_ROOT.glob("*.py"):
         shutil.copy(script, target)
     return target

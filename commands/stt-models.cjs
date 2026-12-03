@@ -7,17 +7,23 @@
  * - list: Show all available models
  * - status: Show which models are downloaded
  * - download <model>: Download a specific model
+ * - select <model>: Select a downloaded model
  * - remove <model>: Remove a downloaded model
  */
 
-const { execSync } = require("node:child_process");
-const fs = require("fs");
-const path = require("path");
-const os = require("os");
-
-// Config directory for selected model
-const CONFIG_DIR = path.join(os.homedir(), ".config", "claude-stt");
-const SELECTED_MODEL_FILE = path.join(CONFIG_DIR, "selected_model");
+const { execFileSync } = require("node:child_process");
+const fs = require("node:fs");
+const path = require("node:path");
+const os = require("node:os");
+const {
+  atomicWriteFile,
+  hasOwn,
+  isPathWithin,
+  isSymlink,
+  pythonSpawn,
+  readStdinJson,
+  resolvePythonCommand
+} = require("../lib/stt-runtime.cjs");
 
 // Model definitions. hfId goes to faster-whisper, which resolves the short
 // names itself; see REPO_OVERRIDES for where they are downloaded from.
@@ -81,12 +87,26 @@ const REPO_OVERRIDES = {
   "distil-large-v3": "Systran/faster-distil-whisper-large-v3"
 };
 
+function getConfigDir() {
+  const override = (process.env.STT_CONFIG_DIR || "").trim();
+  return override || path.join(os.homedir(), ".config", "claude-stt");
+}
+
+function getSelectedModelFile() {
+  return path.join(getConfigDir(), "selected_model");
+}
+
 // Cache directory of huggingface_hub, with its precedence
 function getHfCacheDir() {
-  if (process.env.HF_HUB_CACHE) return process.env.HF_HUB_CACHE;
-  if (process.env.HUGGINGFACE_HUB_CACHE) return process.env.HUGGINGFACE_HUB_CACHE;
-  const defaultHome = path.join(process.env.XDG_CACHE_HOME || path.join(os.homedir(), ".cache"), "huggingface");
-  const hfHome = process.env.HF_HOME || defaultHome;
+  const hubCache = (process.env.HF_HUB_CACHE || "").trim();
+  if (hubCache) return hubCache;
+  const legacyHubCache = (process.env.HUGGINGFACE_HUB_CACHE || "").trim();
+  if (legacyHubCache) return legacyHubCache;
+  const defaultHome = path.join(
+    process.env.XDG_CACHE_HOME || path.join(os.homedir(), ".cache"),
+    "huggingface"
+  );
+  const hfHome = (process.env.HF_HOME || "").trim() || defaultHome;
   return path.join(hfHome, "hub");
 }
 
@@ -95,37 +115,74 @@ function getModelDir(model) {
   const repo = REPO_OVERRIDES[model.hfId] || (
     model.hfId.includes("/") ? model.hfId : `Systran/faster-whisper-${model.hfId}`
   );
-  return path.join(getHfCacheDir(), `models--${repo.replace("/", "--")}`);
+  return path.join(getHfCacheDir(), `models--${repo.replace(/\//g, "--")}`);
 }
 
-// Ensure config directory exists
 function ensureConfigDir() {
-  if (!fs.existsSync(CONFIG_DIR)) {
-    fs.mkdirSync(CONFIG_DIR, { recursive: true });
+  const configDir = getConfigDir();
+  if (!fs.existsSync(configDir)) {
+    fs.mkdirSync(configDir, { recursive: true, mode: 0o700 });
   }
 }
 
-// Get currently selected model
 function getSelectedModel() {
-  if (fs.existsSync(SELECTED_MODEL_FILE)) {
-    return fs.readFileSync(SELECTED_MODEL_FILE, "utf8").trim();
+  const selectedFile = getSelectedModelFile();
+  try {
+    if (fs.existsSync(selectedFile) && !isSymlink(selectedFile)) {
+      const value = fs.readFileSync(selectedFile, "utf8").trim();
+      if (hasOwn(MODELS, value)) {
+        return value;
+      }
+    }
+  } catch {
+    // Fallback to default on read error
   }
-  return "tiny"; // Default
+  return "tiny";
 }
 
-// Set selected model
 function setSelectedModel(modelKey) {
+  if (typeof modelKey !== "string" || !hasOwn(MODELS, modelKey)) {
+    return false;
+  }
   ensureConfigDir();
-  fs.writeFileSync(SELECTED_MODEL_FILE, modelKey);
+  atomicWriteFile(getSelectedModelFile(), modelKey);
+  return true;
 }
 
-// Check if model is downloaded: only a snapshot with model.bin is usable,
-// a failed download leaves the directory behind without it
-function isModelDownloaded(modelKey) {
+// All cache directories that may hold the model: the repository faster-whisper
+// downloads it from first, then the other repositories with the same weights.
+function getCandidateModelDirs(modelKey) {
+  if (typeof modelKey !== "string" || !hasOwn(MODELS, modelKey)) {
+    return [];
+  }
   const model = MODELS[modelKey];
-  if (!model) return false;
+  const cacheDir = getHfCacheDir();
+  const hfId = model.hfId;
+  const dirs = [getModelDir(model)];
 
-  const snapshotsDir = path.join(getModelDir(model), "snapshots");
+  if (hfId.includes("/")) {
+    dirs.push(path.join(cacheDir, `models--${hfId.replace(/\//g, "--")}`));
+  } else {
+    dirs.push(path.join(cacheDir, `models--Systran--faster-whisper-${hfId}`));
+    dirs.push(path.join(cacheDir, `models--mobiuslabsgmbh--faster-whisper-${hfId}`));
+    dirs.push(path.join(cacheDir, `models--openai--whisper-${hfId}`));
+  }
+  return [...new Set(dirs)];
+}
+
+function findDownloadedModelDir(modelKey) {
+  for (const dir of getCandidateModelDirs(modelKey)) {
+    if (fs.existsSync(dir)) {
+      return dir;
+    }
+  }
+  return null;
+}
+
+// A cache directory counts as downloaded only when it holds a snapshot with
+// the model weights; a failed download leaves the directory behind without it.
+function hasUsableSnapshot(modelDir) {
+  const snapshotsDir = path.join(modelDir, "snapshots");
   if (!fs.existsSync(snapshotsDir)) return false;
 
   const hasModelFile = (dir) =>
@@ -137,7 +194,10 @@ function isModelDownloaded(modelKey) {
   }
 }
 
-// List all models with status
+function isModelDownloaded(modelKey) {
+  return getCandidateModelDirs(modelKey).some(hasUsableSnapshot);
+}
+
 function listModels() {
   const selected = getSelectedModel();
 
@@ -149,7 +209,6 @@ function listModels() {
     const downloaded = isModelDownloaded(key);
     const isSelected = key === selected;
 
-    // Status indicator
     let status;
     if (isSelected && downloaded) {
       status = "[AKTIV] ";
@@ -179,16 +238,15 @@ function listModels() {
   console.log("");
 }
 
-// Select a model (must be downloaded first)
 function selectModel(modelKey) {
-  const model = MODELS[modelKey];
-  if (!model) {
+  if (typeof modelKey !== "string" || !hasOwn(MODELS, modelKey)) {
     return {
       success: false,
       error: "invalid_model",
-      message: `Unbekanntes Modell '${modelKey}'. Verfugbar: ${Object.keys(MODELS).join(", ")}`
+      message: `Unbekanntes Modell '${String(modelKey)}'. Verfugbar: ${Object.keys(MODELS).join(", ")}`
     };
   }
+  const model = MODELS[modelKey];
 
   if (!isModelDownloaded(modelKey)) {
     return {
@@ -212,16 +270,15 @@ function selectModel(modelKey) {
   };
 }
 
-// Download a model
 async function downloadModel(modelKey) {
-  const model = MODELS[modelKey];
-  if (!model) {
+  if (typeof modelKey !== "string" || !hasOwn(MODELS, modelKey)) {
     return {
       success: false,
       error: "invalid_model",
-      message: `Unknown model '${modelKey}'. Use /stt-models {"action": "list"} to see available models.`
+      message: `Unknown model '${String(modelKey)}'. Use /stt-models {"action": "list"} to see available models.`
     };
   }
+  const model = MODELS[modelKey];
 
   if (isModelDownloaded(modelKey)) {
     return {
@@ -234,22 +291,30 @@ async function downloadModel(modelKey) {
   console.error(`\nDownloading model '${modelKey}' (${model.size})...`);
   console.error("This may take a few minutes depending on your connection.\n");
 
-  // Use Python to download via faster-whisper
-  const pythonCode = `
-import sys
-try:
-    from faster_whisper import WhisperModel
-    print(f"Loading model: ${model.hfId}")
-    model = WhisperModel("${model.hfId}", device="cpu", compute_type="int8")
-    print("Download complete!")
-except Exception as e:
-    print(f"Error: {e}", file=sys.stderr)
-    sys.exit(1)
-`;
+  // The HuggingFace ID comes from the table above, never from the caller.
+  // The code reaches Python through stdin, never through a shell argument.
+  const pythonCode = [
+    "import sys",
+    "try:",
+    "    from faster_whisper import WhisperModel",
+    `    model = WhisperModel("${model.hfId}", device="cpu", compute_type="int8")`,
+    "    print('Download complete!')",
+    "except Exception as e:",
+    "    print(f'Error: {e}', file=sys.stderr)",
+    "    sys.exit(1)"
+  ].join("\n");
 
   try {
-    const progress = execSync(`python3 -c '${pythonCode}'`, {
-      stdio: ["ignore", "pipe", "inherit"],
+    const pythonCmd = resolvePythonCommand();
+    const {
+      command: spawnCommand,
+      args: spawnArgs,
+      options: spawnOptions
+    } = pythonSpawn(pythonCmd, ["-"]);
+    const progress = execFileSync(spawnCommand, spawnArgs, {
+      ...spawnOptions,
+      input: pythonCode,
+      stdio: ["pipe", "pipe", "inherit"],
       timeout: 600000 // 10 minutes
     });
     process.stderr.write(progress);
@@ -267,28 +332,40 @@ except Exception as e:
   }
 }
 
-// Remove a model
 function removeModel(modelKey) {
-  const model = MODELS[modelKey];
-  if (!model) {
+  if (typeof modelKey !== "string" || !hasOwn(MODELS, modelKey)) {
     return {
       success: false,
       error: "invalid_model",
-      message: `Unknown model '${modelKey}'.`
+      message: `Unknown model '${String(modelKey)}'.`
     };
   }
 
-  if (!isModelDownloaded(modelKey)) {
+  const modelDir = findDownloadedModelDir(modelKey);
+  if (!modelDir) {
     return {
       success: true,
       message: `Model '${modelKey}' is not downloaded.`
     };
   }
 
-  const modelDir = getModelDir(model);
+  const cacheDir = getHfCacheDir();
+  if (!isPathWithin(modelDir, cacheDir)) {
+    return {
+      success: false,
+      error: "unsafe_path",
+      message: "Refusing to remove directory outside HuggingFace cache."
+    };
+  }
 
   try {
     fs.rmSync(modelDir, { recursive: true, force: true });
+
+    if (getSelectedModel() === modelKey) {
+      const replacement = Object.keys(MODELS).find((k) => isModelDownloaded(k)) || "tiny";
+      setSelectedModel(replacement);
+    }
+
     return {
       success: true,
       message: `Model '${modelKey}' removed successfully.`
@@ -302,7 +379,6 @@ function removeModel(modelKey) {
   }
 }
 
-// Get status of all models
 function getStatus() {
   const status = {};
   let totalDownloaded = 0;
@@ -327,25 +403,11 @@ function getStatus() {
   };
 }
 
-// Read stdin JSON
-async function readStdinJson() {
-  const chunks = [];
-  for await (const chunk of process.stdin) {
-    chunks.push(chunk);
-  }
-  if (!chunks.length) return {};
-  try {
-    return JSON.parse(Buffer.concat(chunks).toString("utf8"));
-  } catch (err) {
-    return {};
-  }
-}
-
-// Main
 async function main() {
   const payload = await readStdinJson();
-  const action = (payload.action || "list").toLowerCase();
-  const modelKey = payload.model;
+  const rawAction = payload.action === undefined || payload.action === null ? "list" : payload.action;
+  const action = typeof rawAction === "string" ? rawAction.trim().toLowerCase() : "";
+  const modelKey = typeof payload.model === "string" ? payload.model.trim() : null;
 
   let result;
 
@@ -399,7 +461,7 @@ async function main() {
       result = {
         success: false,
         error: "invalid_action",
-        message: `Unbekannte Aktion '${action}'. Verfugbar: list, status, download, select, remove`
+        message: `Unbekannte Aktion '${String(rawAction)}'. Verfugbar: list, status, download, select, remove`
       };
   }
 

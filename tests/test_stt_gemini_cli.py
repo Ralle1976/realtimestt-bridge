@@ -1,6 +1,7 @@
 """Gemini CLI calls and the JSON output of stt_gemini.py's main().
 
-subprocess.run is always replaced: the gemini binary is never executed.
+subprocess.run and the PATH lookup of the gemini binary are always replaced:
+the gemini binary is never executed.
 """
 
 import json
@@ -16,7 +17,10 @@ import pytest
 import stt_gemini
 
 AUDIO = b"RIFF" + b"\0" * 2000  # longer than the 1000 bytes main() demands
-PROBE = ["gemini", "--version"]
+GEMINI_BIN = "gemini"
+PROBE = [GEMINI_BIN, "--version"]
+TRANSCRIPTION_COMMAND = [GEMINI_BIN, "-m", "gemini-2.5-pro"]
+# The call passes further options (input, encoding, errors); only these are asserted.
 TRANSCRIPTION_OPTIONS = {"capture_output": True, "text": True, "timeout": 60}
 
 
@@ -24,6 +28,8 @@ def _fake_cli(monkeypatch, *outcomes):
     """Replace subprocess.run with a stub answering with `outcomes` (last repeats).
 
     An outcome is a (returncode, stdout, stderr) tuple or an exception to raise.
+    The gemini binary is resolved to "gemini" on PATH, so the CLI is really
+    called instead of the call being skipped as a missing dependency.
     Returns one record per call: command, options and the WAV files that existed
     in the temp directory while the CLI was running.
     """
@@ -39,6 +45,7 @@ def _fake_cli(monkeypatch, *outcomes):
         returncode, stdout, stderr = outcome
         return subprocess.CompletedProcess(command, returncode, stdout=stdout, stderr=stderr)
 
+    monkeypatch.setattr(stt_gemini.shutil, "which", lambda name: GEMINI_BIN)
     monkeypatch.setattr(stt_gemini.subprocess, "run", run)
     return calls
 
@@ -57,10 +64,23 @@ def test_cli_command_line(monkeypatch):
     stt_gemini.transcribe_with_gemini(AUDIO)
 
     (call,) = calls
-    assert call.command[:3] == ["gemini", "-m", "gemini-2.5-pro"]
-    assert len(call.command) == 4
-    assert "transcri" in call.command[3].lower()
-    assert call.options == TRANSCRIPTION_OPTIONS
+    assert call.command == TRANSCRIPTION_COMMAND
+    assert "transcri" in call.options["input"].lower()
+    assert "Audio file:" in call.options["input"]
+    assert {key: call.options[key] for key in TRANSCRIPTION_OPTIONS} == TRANSCRIPTION_OPTIONS
+
+
+def test_missing_cli_is_reported(monkeypatch):
+    """Without a gemini binary on PATH the CLI is not called at all."""
+    calls = _fake_cli(monkeypatch, (0, "Hallo Welt", ""))
+    monkeypatch.setattr(stt_gemini.shutil, "which", lambda name: None)
+
+    result = stt_gemini.transcribe_with_gemini(AUDIO)
+
+    assert result["success"] is False
+    assert result["error"] == "missing_dependencies"
+    assert result["retryable"] is False
+    assert calls == []
 
 
 @pytest.mark.parametrize(("language", "in_prompt"), [("de", True), (None, False)])
@@ -70,7 +90,7 @@ def test_language_hint_in_prompt(monkeypatch, language, in_prompt):
 
     stt_gemini.transcribe_with_gemini(AUDIO, language)
 
-    assert (" in de" in calls[0].command[3]) is in_prompt
+    assert (" in de" in calls[0].options["input"]) is in_prompt
 
 
 def test_transcript_is_returned(monkeypatch):
@@ -264,5 +284,5 @@ def test_main_passes_environment(monkeypatch, capsys):
     out = _main_json(capsys)
 
     assert calls == [{"max_seconds": 5.0, "silence_threshold": 1.5}]
-    assert " in de" in cli_calls[1].command[3]
+    assert " in de" in cli_calls[1].options["input"]
     assert out["success"] is True

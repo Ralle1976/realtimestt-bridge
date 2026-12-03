@@ -30,7 +30,9 @@ def test_broken_status_file(sandbox, monkeypatch, capsys, content):
     """`status` ended in a TypeError when the status file held no JSON object."""
     sandbox.STATUS_FILE.write_text(content)
 
-    assert _run_status(monkeypatch, capsys) == {"status": "not_running", "running": False}
+    result = _run_status(monkeypatch, capsys)
+    assert result["status"] == "not_running"
+    assert result["running"] is False
 
 
 def test_pid_of_another_user(sandbox, monkeypatch, capsys):

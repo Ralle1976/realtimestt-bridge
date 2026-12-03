@@ -4,7 +4,7 @@
 # Install STT Commands for Claude Code
 #
 
-set -e
+set -euo pipefail
 
 # The directory of this script is the plugin, unless STT_PLUGIN_DIR says otherwise
 PLUGIN_DIR="${STT_PLUGIN_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)}"

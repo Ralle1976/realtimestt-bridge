@@ -250,7 +250,12 @@ def test_tracked_ignored_file_flagged(repo):
 def test_symlinks_not_followed(repo, tmp_path):
     """A link publishes the path it points to, never the content of the target."""
     write(tmp_path, "outside.txt", f"token={TOKEN}\n")
-    (repo / "link.txt").symlink_to(tmp_path / "outside.txt")
+    try:
+        (repo / "link.txt").symlink_to(tmp_path / "outside.txt")
+    except OSError as exc:
+        # Windows only grants symlink creation to privileged users or in
+        # developer mode; the gate behaves the same wherever the link exists.
+        pytest.skip(f"symlinks are not available here: {exc}")
 
     result = run_gate(repo)
 

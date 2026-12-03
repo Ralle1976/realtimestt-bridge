@@ -68,7 +68,9 @@ def test_defaults_reach_the_script(node):
     assert node.calls[0]["stt_env"] == {
         "STT_LANGUAGE": "",
         "STT_MAX_SECONDS": "60",
-        "STT_SILENCE_THRESHOLD": "2.0",
+        # The default is the number 2, so the wrapper sends "2"; the Python
+        # side reads it as the float 2.0.
+        "STT_SILENCE_THRESHOLD": "2",
         "STT_MODEL": "tiny",
     }
 

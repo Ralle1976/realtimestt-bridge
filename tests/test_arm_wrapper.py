@@ -13,6 +13,8 @@ import subprocess
 import pytest
 from wrapper_tools import REPO_ROOT, requires_node
 
+import stt_common
+
 pytestmark = [pytest.mark.node, requires_node]
 
 
@@ -21,6 +23,7 @@ def arm(sandbox):
     """Path of the copied stt-arm.cjs; the PID file is written next to it."""
     root = sandbox.root / "plugin"
     shutil.copytree(REPO_ROOT / "commands", root / "commands")
+    shutil.copytree(REPO_ROOT / "lib", root / "lib")
     for script in REPO_ROOT.glob("*.py"):
         shutil.copy(script, root)
     return root / "commands" / "stt-arm.cjs"
@@ -31,8 +34,10 @@ def pid_file(arm):
 
 
 def kill(pid):
+    # Windows has no SIGKILL; SIGTERM ends the process there as well.
+    sig = getattr(signal, "SIGKILL", signal.SIGTERM)
     try:
-        os.kill(pid, signal.SIGKILL)
+        os.kill(pid, sig)
     except ProcessLookupError:
         pass
 
@@ -56,7 +61,9 @@ def test_arm_stores_daemon_pid(node, arm):
     try:
         assert result["success"] is True, result
         assert result["pid"] == pid
-        os.kill(pid, 0)
+        # Signal 0 does not exist on Windows; the helper of the project asks
+        # the operating system for the process instead.
+        assert stt_common.is_process_running(pid)
     finally:
         kill(pid)
 

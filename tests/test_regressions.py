@@ -6,9 +6,8 @@ models--<org>--<name>/snapshots/<revision>/model.bin
 """
 
 import json
-import os
+import subprocess
 import sys
-import time
 from types import SimpleNamespace
 
 import stt_hotkey_daemon
@@ -158,39 +157,46 @@ def test_daemon_loads_default_model(sandbox, monkeypatch):
 
 
 def test_daemon_start_detaches_child(sandbox, monkeypatch, capsys):
-    """The forked daemon kept stdout/stderr of the caller open.
+    """The daemon must not keep the pipes of the caller open.
 
     stt-hotkey-start.cjs waits for the pipes to close, so /stt-hotkey-start
-    never returned while the daemon was running.
+    never returned while the daemon was running. The daemon runs as its own
+    process with its own stdio, so the caller keeps its pipes.
     """
-    stdio = sandbox.root / "stdio.txt"
+    spawns = []
 
-    class FakeDaemon:
-        def run(self):
-            stdio.write_text(" ".join(os.readlink(f"/dev/fd/{fd}") for fd in (1, 2)))
-            stt_hotkey_daemon.PID_FILE.write_text(str(os.getpid()))
-            time.sleep(1)
-            os._exit(0)
+    def fake_popen(command, **kwargs):
+        spawns.append((command, kwargs))
+        return SimpleNamespace(pid=4711)
 
-    monkeypatch.setattr(stt_hotkey_daemon, "STTHotkeyDaemon", FakeDaemon)
+    monkeypatch.setattr(stt_hotkey_daemon.subprocess, "Popen", fake_popen)
+    # Not running before the start, running afterwards.
+    pids = iter([None, 4711])
+    monkeypatch.setattr(stt_hotkey_daemon, "is_running", lambda: next(pids))
     monkeypatch.setattr(sys, "argv", ["stt_hotkey_daemon.py", "start"])
 
     stt_hotkey_daemon.main()
 
     result = json.loads(capsys.readouterr().out)
     assert result["success"] is True, result
-    assert isinstance(result["pid"], int)
-    assert stdio.read_text() == "/dev/null /dev/null"
+    assert result["pid"] == 4711
+
+    (command, kwargs), = spawns
+    assert command[0] == sys.executable
+    assert command[-1] == "run"
+    assert kwargs["stdin"] is subprocess.DEVNULL
+    assert kwargs["stdout"] is subprocess.DEVNULL
+    assert kwargs["stderr"] is subprocess.DEVNULL
 
 
 def test_daemon_start_reports_dead_child(sandbox, monkeypatch, capsys):
     """start answered success although no daemon was left running."""
 
-    class DeadDaemon:
-        def run(self):
-            os._exit(1)
+    def fake_popen(command, **kwargs):
+        return SimpleNamespace(pid=4711)
 
-    monkeypatch.setattr(stt_hotkey_daemon, "STTHotkeyDaemon", DeadDaemon)
+    monkeypatch.setattr(stt_hotkey_daemon.subprocess, "Popen", fake_popen)
+    monkeypatch.setattr(stt_hotkey_daemon, "is_running", lambda: None)
     monkeypatch.setattr(sys, "argv", ["stt_hotkey_daemon.py", "start"])
 
     stt_hotkey_daemon.main()

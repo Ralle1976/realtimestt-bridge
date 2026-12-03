@@ -94,6 +94,9 @@ def main():
     mode = os.environ.get("FAKE_PYTHON_MODE", "echo")
     if "-c" in argv:
         download(argv[argv.index("-c") + 1])
+    elif argv == ["-"]:
+        # The program arrives on stdin, the way a shell-safe interpreter gets it.
+        download(sys.stdin.read())
     elif mode == "daemon-hangs" and argv[1:] == ["start"]:
         start_daemon()
     elif mode == "daemon-runs":
@@ -121,6 +124,25 @@ main()
 
 SHIM = '#!/bin/sh\nexec "{python}" "{script}" "$@"\n'
 
+# Windows needs a few OS variables to start a child process at all (SYSTEMROOT
+# for the crypto API, TEMP for temporary files). They carry no user state.
+WINDOWS_ENV = (
+    "SYSTEMROOT",
+    "SystemRoot",
+    "WINDIR",
+    "windir",
+    "ComSpec",
+    "PATHEXT",
+    "TEMP",
+    "TMP",
+)
+
+# Windows resolves an interpreter through PATHEXT, so a shim needs a .cmd name.
+WINDOWS_SHIM = '@echo off\r\n"{python}" "{script}" %*\r\n'
+
+# A command that forwards to another program, used where a symlink would do.
+WINDOWS_FORWARD = '@echo off\r\n"{program}" %*\r\n'
+
 
 class NodeHarness:
     """Runs a wrapper with HOME, the model cache and python3 under the sandbox."""
@@ -137,21 +159,46 @@ class NodeHarness:
         """Put a python3 on PATH that logs each call and follows mode."""
         self.bin.mkdir(exist_ok=True)
         (self.bin / "fake_python.py").write_text(FAKE_PYTHON)
-        shim = self.bin / "python3"
-        shim.write_text(SHIM.format(python=sys.executable, script=self.bin / "fake_python.py"))
-        shim.chmod(0o755)
+        if os.name == "nt":
+            # Windows resolves the interpreter through PATHEXT, so the shim
+            # needs a .cmd extension to be found at all.
+            shim = self.bin / "python.cmd"
+            shim.write_text(
+                WINDOWS_SHIM.format(
+                    python=sys.executable, script=self.bin / "fake_python.py"
+                )
+            )
+        else:
+            shim = self.bin / "python3"
+            shim.write_text(SHIM.format(python=sys.executable, script=self.bin / "fake_python.py"))
+            shim.chmod(0o755)
         self._mode = mode
 
     def use_path_without_python(self):
         """Restrict PATH to node, so that python3 cannot be found."""
         node_only = self.workdir / "node-only"
         node_only.mkdir(exist_ok=True)
-        (node_only / "node").symlink_to(shutil.which("node"))
+        if os.name == "nt":
+            # Symlinks need privileges on Windows; a forwarding .cmd does not.
+            (node_only / "node.cmd").write_text(
+                WINDOWS_FORWARD.format(program=shutil.which("node"))
+            )
+        else:
+            (node_only / "node").symlink_to(shutil.which("node"))
         self._path = str(node_only)
 
     def env(self, **overrides):
         """Environment for a wrapper run."""
-        env = {"HOME": str(self.home), "PATH": f"{self.bin}:{self._path}"}
+        env = {}
+        if os.name == "nt":
+            env.update({name: os.environ[name] for name in WINDOWS_ENV if name in os.environ})
+        env["HOME"] = str(self.home)
+        if os.name == "nt":
+            # Node and Python resolve the home directory from USERPROFILE on
+            # Windows, not from HOME. Without this the wrapper would read and
+            # write the real profile of the user running the tests.
+            env["USERPROFILE"] = str(self.home)
+        env["PATH"] = os.pathsep.join([str(self.bin), self._path])
         if self._mode:
             env["FAKE_PYTHON_MODE"] = self._mode
             env["FAKE_PYTHON_LOG"] = str(self.workdir / "python_calls.jsonl")

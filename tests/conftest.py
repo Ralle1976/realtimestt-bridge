@@ -12,11 +12,18 @@ import importlib
 import os
 import pathlib
 import socket
+import sys
 import tempfile
+from pathlib import Path
 from types import SimpleNamespace
 
-import pytest
-import wrapper_tools
+# Ensure the repository root is importable when running bare `pytest`.
+REPO_ROOT = str(Path(__file__).resolve().parent.parent)
+if REPO_ROOT not in sys.path:
+    sys.path.insert(0, REPO_ROOT)
+
+import pytest  # noqa: E402
+import wrapper_tools  # noqa: E402
 
 # Script modules and the path constants they compute at import time,
 # each relative to the sandbox HOME.
@@ -35,6 +42,7 @@ _PATH_CONSTANTS = {
         "HF_CACHE_DIR": ".cache/huggingface/hub",
     },
     "stt_hotkey_daemon": {
+        "RUNTIME_DIR": "run",
         "PID_FILE": "run/stt_daemon.pid",
         "STATUS_FILE": "run/stt_status",
         "TRANSCRIPT_FILE": "run/stt_transcript.txt",
@@ -45,7 +53,7 @@ _PATH_CONSTANTS = {
     },
 }
 
-_INHERITED_ENV = ("OPENAI_API_KEY", "HF_HOME", "HUGGINGFACE_HUB_CACHE")
+_INHERITED_ENV = ("OPENAI_API_KEY", "HF_HOME", "HUGGINGFACE_HUB_CACHE", "XDG_RUNTIME_DIR")
 
 
 class NetworkBlockedError(OSError):

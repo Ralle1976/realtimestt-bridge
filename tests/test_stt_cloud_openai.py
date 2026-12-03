@@ -29,7 +29,7 @@ class _RateLimitError(_APIError):
 
 def _fake_openai(monkeypatch, reply="Hallo Welt", error=None):
     """Replace the openai package with a stub; returns what the client received."""
-    seen = SimpleNamespace(calls=[], keys=[])
+    seen = SimpleNamespace(calls=[], keys=[], timeouts=[])
 
     def create(**kwargs):
         # The script closes the file right after the call: keep what was sent.
@@ -41,8 +41,10 @@ def _fake_openai(monkeypatch, reply="Hallo Welt", error=None):
         return reply
 
     class Client:
-        def __init__(self, api_key=None):
+        # The client is built with a timeout; accept any keyword it is given.
+        def __init__(self, api_key=None, **kwargs):
             seen.keys.append(api_key)
+            seen.timeouts.append(kwargs.get("timeout"))
             self.audio = SimpleNamespace(transcriptions=SimpleNamespace(create=create))
 
     module = types.ModuleType("openai")
@@ -68,7 +70,7 @@ def test_missing_api_key_is_auth_error(monkeypatch):
 
 
 def test_transcript_is_returned(monkeypatch):
-    """A successful upload yields the stripped transcript; the key reaches the client."""
+    """A successful upload yields the transcript; key and timeout reach the client."""
     monkeypatch.setenv("OPENAI_API_KEY", FAKE_KEY)
     seen = _fake_openai(monkeypatch, reply="  Hallo Welt \n")
 
@@ -78,6 +80,7 @@ def test_transcript_is_returned(monkeypatch):
     assert result["transcript"] == "Hallo Welt"
     assert result["processing_time"] >= 0
     assert seen.keys == [FAKE_KEY]
+    assert seen.timeouts == [60.0]
 
 
 def test_whisper_request_fields(monkeypatch):
@@ -95,7 +98,9 @@ def test_whisper_request_fields(monkeypatch):
     assert "language" not in call
 
 
-@pytest.mark.parametrize(("language", "expected"), [("de", "de"), (None, None)])
+@pytest.mark.parametrize(
+    ("language", "expected"), [("de", "de"), ("de-DE", "de-DE"), (None, None)]
+)
 def test_language_reaches_the_request(monkeypatch, language, expected):
     """A language skips auto-detection; without one the API decides."""
     monkeypatch.setenv("OPENAI_API_KEY", FAKE_KEY)
@@ -104,6 +109,21 @@ def test_language_reaches_the_request(monkeypatch, language, expected):
     stt_cloud.transcribe_with_openai(AUDIO, language)
 
     assert seen.calls[0].get("language") is expected
+
+
+def test_invalid_language_is_rejected(monkeypatch):
+    """An invalid language code is refused before anything is uploaded."""
+    monkeypatch.setenv("OPENAI_API_KEY", FAKE_KEY)
+    seen = _fake_openai(monkeypatch)
+
+    result = stt_cloud.transcribe_with_openai(AUDIO, "not a language")
+
+    assert result["success"] is False
+    assert result["error"] == "invalid_input"
+    assert result["retryable"] is False
+    assert "not a language" in result["message"]
+    assert seen.calls == []
+    assert seen.keys == []
 
 
 @pytest.mark.parametrize(
@@ -252,6 +272,32 @@ def test_main_passes_environment(monkeypatch, capsys):
     assert calls == [{"max_seconds": 5.0, "silence_threshold": 1.5}]
     assert seen.calls[0]["language"] == "de"
     assert out["success"] is True
+
+
+@pytest.mark.parametrize(
+    ("variable", "value", "fragment"),
+    [
+        ("STT_LANGUAGE", "not a language", "Invalid language code"),
+        ("STT_MAX_SECONDS", "not-a-number", "Invalid numeric value for STT_MAX_SECONDS"),
+        ("STT_MAX_SECONDS", "99999", "between 0.1 and 3600.0"),
+        ("STT_SILENCE_THRESHOLD", "0", "between 0.05 and 300.0"),
+    ],
+)
+def test_main_rejects_invalid_configuration(monkeypatch, capsys, variable, value, fragment):
+    """A broken STT_* setting is reported as invalid_config before recording."""
+    monkeypatch.setenv("OPENAI_API_KEY", FAKE_KEY)
+    monkeypatch.setenv(variable, value)
+    seen = _dependencies_present(monkeypatch)
+    calls = _stub_recorder(monkeypatch)
+
+    out = _main_json(capsys)
+
+    assert out["success"] is False
+    assert out["error"] == "invalid_config"
+    assert out["retryable"] is False
+    assert fragment in out["message"]
+    assert calls == []
+    assert seen.calls == []
 
 
 def test_main_lets_openai_detect_language(monkeypatch, capsys):

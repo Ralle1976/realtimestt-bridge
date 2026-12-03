@@ -136,7 +136,8 @@ def _fake_openai(monkeypatch):
         return "Hallo Welt"
 
     class Client:
-        def __init__(self, api_key=None):
+        # The client is built with a timeout; accept any keyword it is given.
+        def __init__(self, api_key=None, **kwargs):
             self.audio = types.SimpleNamespace(transcriptions=types.SimpleNamespace(create=create))
 
     _stub_module(monkeypatch, "openai", OpenAI=Client)

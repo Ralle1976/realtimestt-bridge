@@ -5,8 +5,9 @@ the environment checks they are built on: internet reachability and free
 space. The sandbox blocks the network, so "offline" is the default.
 """
 
-import os
+import shutil
 import socket
+from pathlib import Path
 from types import SimpleNamespace
 
 import stt_model_downloader
@@ -14,6 +15,20 @@ import stt_model_downloader
 MODEL_KEYS = [
     "tiny", "base", "small", "medium", "large-v3", "distil-de", "distil-en", "turbo",
 ]
+
+
+class _FakeSocket:
+    """Stand-in for an open socket; records that the context was left again."""
+
+    def __init__(self):
+        self.closed = False
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_exc_info):
+        self.closed = True
+        return False
 
 
 def _store_model(hf_cache_dir, repo):
@@ -38,27 +53,49 @@ def test_internet_check_offline():
 def test_internet_check_connects_to_hf(monkeypatch):
     """The check tries to reach the model host with the timeout it was given."""
     attempts = []
+    sockets = []
 
     def connect(address, timeout):
         attempts.append((address, timeout))
-        return object()
+        opened = _FakeSocket()
+        sockets.append(opened)
+        return opened
 
     monkeypatch.setattr(socket, "create_connection", connect)
 
     assert stt_model_downloader.check_internet_connection(timeout=3) is True
     assert attempts == [(("huggingface.co", 443), 3)]
+    assert sockets[0].closed is True
+
+
+def test_internet_check_survives_timeout(monkeypatch):
+    """A socket timeout means offline instead of an unhandled exception."""
+    def connect(_address, timeout):
+        raise socket.timeout("timed out")
+
+    monkeypatch.setattr(socket, "create_connection", connect)
+
+    assert stt_model_downloader.check_internet_connection(timeout=1) is False
 
 
 def test_free_space_reported_in_mb(monkeypatch):
     """The value is the free space of the cache filesystem in MB.
 
-    It is compared one to one with the catalog sizes and the required space
-    derived from them.
+    The cache directory may not exist yet, so the closest existing parent is
+    measured; os.statvfs is not available on Windows, shutil.disk_usage is.
     """
-    fake_stat = SimpleNamespace(f_frsize=4096, f_bavail=3 * 262144)
-    monkeypatch.setattr(os, "statvfs", lambda _path: fake_stat)
+    measured = []
+
+    def disk_usage(path):
+        measured.append(Path(path))
+        return SimpleNamespace(total=10 * 1024**3, used=7 * 1024**3, free=3 * 1024**3)
+
+    monkeypatch.setattr(shutil, "disk_usage", disk_usage)
 
     assert stt_model_downloader.get_free_disk_space_mb() == 3072
+    (directory,) = measured
+    assert directory.is_dir()
+    assert directory in Path(stt_model_downloader.HF_CACHE_DIR).parents
 
 
 def test_default_selection_is_tiny(sandbox):
