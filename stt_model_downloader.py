@@ -19,7 +19,7 @@ Model catalog and cache handling live in stt_model_cache.py.
 """
 
 import json
-import os
+import shutil
 import socket
 import sys
 from pathlib import Path
@@ -48,12 +48,13 @@ def check_internet_connection(timeout=5):
 def get_free_disk_space_mb():
     """Gibt freien Speicherplatz in MB zurueck."""
     # Before the first download the cache directory does not exist yet: measure
-    # the closest existing parent, which lies on the same filesystem.
+    # the closest existing parent, which lies on the same filesystem. Use
+    # shutil.disk_usage because os.statvfs is not available on Windows.
     directory = HF_CACHE_DIR
     while not directory.exists():
         directory = directory.parent
-    stat = os.statvfs(str(directory))
-    return (stat.f_frsize * stat.f_bavail) // (1024 * 1024)
+    usage = shutil.disk_usage(str(directory))
+    return usage.free // (1024 * 1024)
 
 
 def download_model(model_key):
