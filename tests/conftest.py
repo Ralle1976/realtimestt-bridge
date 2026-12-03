@@ -110,3 +110,28 @@ def sandbox(tmp_path, monkeypatch):
 def node(sandbox):
     """Harness for the Node wrappers, see wrapper_tools.NodeHarness."""
     return wrapper_tools.NodeHarness(sandbox.home, sandbox.root)
+
+
+@pytest.fixture(scope="session", autouse=True)
+def checkout_untouched():
+    """The suite must not change the files of the checkout it runs in.
+
+    A script that rewrites a tracked file makes every later test run against a
+    different program, and the failure surfaces in the wrong place.
+    """
+    root = Path(REPO_ROOT)
+    tracked = sorted(root.glob("*.py")) + sorted((root / "commands").glob("*.cjs"))
+    before = {path: path.read_bytes() for path in tracked}
+
+    yield
+
+    changed = []
+    for path, data in before.items():
+        try:
+            if path.read_bytes() != data:
+                changed.append(path.name)
+        except OSError:
+            changed.append(path.name)
+    backups = [path.name for path in (root / "commands").glob("backup-*")]
+    assert not changed, f"the tests changed files of the checkout: {', '.join(changed)}"
+    assert not backups, f"the tests left backups in the checkout: {', '.join(backups)}"
