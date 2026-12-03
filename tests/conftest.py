@@ -120,7 +120,12 @@ def checkout_untouched():
     different program, and the failure surfaces in the wrong place.
     """
     root = Path(REPO_ROOT)
-    tracked = sorted(root.glob("*.py")) + sorted((root / "commands").glob("*.cjs"))
+    tracked = (
+        sorted(root.glob("*.py"))
+        + sorted(root.glob("*.sh"))
+        + sorted((root / "commands").glob("*.cjs"))
+        + sorted((root / "lib").glob("*.cjs"))
+    )
     before = {path: path.read_bytes() for path in tracked}
 
     yield
