@@ -25,7 +25,6 @@ MAX_PID = 2**31 - 1
 # Windows OpenProcess / GetExitCodeProcess constants
 _WIN_PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
 _WIN_STILL_ACTIVE = 259
-_WIN_ERROR_ACCESS_DENIED = 5
 
 
 def validate_language(language: Optional[str]) -> Optional[str]:
@@ -204,8 +203,10 @@ def read_pid_file(pid_file: Path) -> Optional[int]:
 
 def is_process_running(pid: Optional[int]) -> bool:
     """
-    Cross-platform safe check whether a process with positive PID exists.
+    Cross-platform safe check whether a live process of this user holds the PID.
 
+    A PID that exists but belongs to another user answers False: the daemon runs
+    as the current user, so such a PID file is a leftover from PID reuse.
     On Windows, uses OpenProcess + GetExitCodeProcess rather than os.kill(pid, 0)
     (which sends CTRL_C_EVENT on Windows).
     """
@@ -216,7 +217,9 @@ def is_process_running(pid: Optional[int]) -> bool:
         kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
         handle = kernel32.OpenProcess(_WIN_PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
         if not handle:
-            return ctypes.get_last_error() == _WIN_ERROR_ACCESS_DENIED
+            # ERROR_ACCESS_DENIED means the process belongs to someone else,
+            # which our daemon never can.
+            return False
         try:
             exit_code = ctypes.c_ulong(0)
             if not kernel32.GetExitCodeProcess(handle, ctypes.byref(exit_code)):
@@ -229,7 +232,8 @@ def is_process_running(pid: Optional[int]) -> bool:
         os.kill(pid, 0)
         return True
     except PermissionError:
-        return True
+        # EPERM: the process exists but belongs to another user.
+        return False
     except (ProcessLookupError, OSError):
         return False
 
