@@ -14,7 +14,7 @@ import pytest
 import stt_model_downloader
 
 # Models of the vanilla Systran repositories with their catalog size in MB.
-_SYSTRAN_SIZES = [("tiny", 39), ("base", 142), ("large-v3", 3100)]
+_SYSTRAN_SIZES = [("tiny", 75), ("base", 142), ("large-v3", 3100)]
 
 # turbo is a second name for distil-de and is never downloaded on its own.
 _WITHOUT_TURBO = [model for model in stt_model_downloader.MODELS if model != "turbo"]

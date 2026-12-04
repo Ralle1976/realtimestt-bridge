@@ -14,7 +14,7 @@ from stt_common import get_hf_cache_dir, is_path_within
 MODELS = {
     "tiny": {
         "hf_id": "tiny",
-        "size_mb": 39,
+        "size_mb": 75,
         "description": "Schnellstes, Basis-Qualitaet"
     },
     "base": {

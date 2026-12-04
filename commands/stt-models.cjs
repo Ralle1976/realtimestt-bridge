@@ -30,7 +30,7 @@ const {
 const MODELS = {
   // Standard Whisper models
   "tiny": {
-    size: "39 MB",
+    size: "75 MB",
     description: "Fastest, basic quality",
     hfId: "tiny",
     speed: "~2-3s"
@@ -75,7 +75,7 @@ const MODELS = {
   },
   "distil-large": {
     size: "1.5 GB",
-    description: "Multilingual distilled model",
+    description: "English only (same download as distil-en)",
     hfId: "distil-large-v3",
     speed: "~0.5-1s"
   }

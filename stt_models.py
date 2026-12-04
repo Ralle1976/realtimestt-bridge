@@ -28,7 +28,7 @@ from stt_common import atomic_write_text, get_hf_cache_dir, is_path_within
 MODELS = {
     "tiny": {
         "hf_id": "Systran/faster-whisper-tiny",
-        "size": "39 MB",
+        "size": "75 MB",
         "speed": "~2-3s",
         "quality": "Basic",
         "description": "Schnellstes Modell, Basis-Qualitat"
@@ -65,7 +65,7 @@ MODELS = {
         # The same CTranslate2 repository stt_fast_local.py and the downloader use;
         # the transformers-only repos have no model.bin for faster-whisper
         "hf_id": "mobiuslabsgmbh/faster-whisper-large-v3-turbo",
-        "size": "1.5 GB",
+        "size": "1.6 GB",
         "speed": "~0.5-1s",
         "quality": "Excellent",
         "description": "BESTE WAHL fur Deutsch! 6x schneller als large",
@@ -85,7 +85,7 @@ MODELS = {
         "size": "1.5 GB",
         "speed": "~0.5-1s",
         "quality": "Excellent",
-        "description": "Multilingual distilled model"
+        "description": "Nur Englisch (gleicher Download wie distil-en)"
     }
 }
 

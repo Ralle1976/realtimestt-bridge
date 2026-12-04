@@ -101,9 +101,9 @@
   "models": {
     "recommended": "distil-de",
     "available": [
-      {"id": "distil-de", "size": "1.5 GB", "speed": "~0.5-1s", "description": "BEST for German"},
+      {"id": "distil-de", "size": "1.6 GB", "speed": "~0.5-1s", "description": "BEST for German"},
       {"id": "distil-en", "size": "1.5 GB", "speed": "~0.5-1s", "description": "BEST for English"},
-      {"id": "tiny", "size": "39 MB", "speed": "~2-3s", "description": "Fastest, basic quality"},
+      {"id": "tiny", "size": "75 MB", "speed": "~2-3s", "description": "Fastest, basic quality"},
       {"id": "base", "size": "142 MB", "speed": "~4-6s", "description": "Good balance"},
       {"id": "small", "size": "466 MB", "speed": "~10-15s", "description": "Better quality"},
       {"id": "medium", "size": "1.5 GB", "speed": "~20-30s", "description": "High quality"},
