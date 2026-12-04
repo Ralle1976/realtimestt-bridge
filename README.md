@@ -14,6 +14,9 @@ pip install faster-whisper pyaudio
 # Download the model once (75 MB, about a minute on a normal line)
 /stt-models {"action": "download", "model": "tiny"}
 
+# Check that everything arrived where the commands look for it
+/stt-doctor {}
+
 # Use in Claude Code
 /stt-once {}
 ```
@@ -95,6 +98,52 @@ both. `/stt-once` and the hotkey daemon resolve the model the same way.
 
 `list` prints the table, the other actions print JSON. `select` writes the
 choice that `/stt-once` and the hotkey daemon read.
+
+### `/stt-doctor` - Readiness Check
+
+Checks everything a recording needs before the user speaks: the Python, the
+packages of each provider, the model, a microphone and, for `cloud`, the API
+key.
+
+```json
+{}
+{"provider": "cloud"}
+{"microphone": true, "seconds": 3}
+```
+
+`provider` is the one to answer for (`fast` by default, also `local`, `cloud`
+and `hotkey`): `success` and the exit code say whether it is ready, `ready`
+says it for the others. A check is `ok`, `warn`, `fail` or `skip`, and one that
+fails comes with a `fix`: the install command for the interpreter the commands
+use, the `/stt-models` call that downloads the model, or what to change at the
+microphone. `fixes` lists them in order. This report is abridged:
+
+```json
+{
+  "success": false,
+  "provider": "fast",
+  "ready": {"fast": false, "local": false, "cloud": false, "hotkey": false},
+  "checks": [
+    {"id": "python", "status": "ok", "message": "Python 3.12.1.", "executable": "<python>"},
+    {"id": "packages_fast", "status": "fail", "message": "Missing packages: pyaudio, faster-whisper.",
+     "fix": "\"<python>\" -m pip install pyaudio faster-whisper", "missing": ["pyaudio", "faster-whisper"]},
+    {"id": "packages_cloud", "status": "warn",
+     "message": "Missing packages: pyaudio, openai. (not needed for the fast provider)",
+     "fix": "\"<python>\" -m pip install pyaudio openai"}
+  ],
+  "fixes": [
+    "\"<python>\" -m pip install pyaudio faster-whisper",
+    "/stt-models {\"action\": \"download\", \"model\": \"tiny\"}"
+  ]
+}
+```
+
+The microphone is only listed unless `microphone` is `true`; then the input
+level is measured for `seconds` (1 to 10, default 3) and judged with the
+threshold the recorder uses to notice speech. Tell the user before you pass
+it, and ask them to speak normally while it is measured: the check keeps
+nothing it hears, but everything said in that time is read, and without a
+voice the check cannot tell a quiet microphone from a working one.
 
 ### `/stt-arm` - Continuous Listening
 
@@ -200,6 +249,7 @@ set STT_PYTHON=<venv>\Scripts\python.exe       # Windows (cmd)
 A missing-package answer names the interpreter it used and the exact install
 command for that interpreter. Without the override, `pip install` in a
 different environment leaves the command reporting the same package.
+`/stt-doctor {}` checks all packages at once and names the interpreter it found.
 
 ### Linux/WSL Dependencies
 
@@ -249,11 +299,11 @@ use.
 
 | Error Type | Meaning | Action |
 |------------|---------|--------|
-| no_speech | No voice detected | Speak louder, check microphone |
+| no_speech | No voice detected | Speak louder; `/stt-doctor {"microphone": true}` measures whether the microphone hears anything |
 | missing_dependencies | Package not installed in the interpreter the command runs | Use the install command from the message, or set `STT_PYTHON` |
 | model_not_downloaded | Model not in the cache | `/stt-models {"action": "download", "model": "<name>"}` |
 | timeout | Recording too long | Reduce max_seconds |
-| audio_error | Microphone issue | Check audio devices |
+| audio_error | Microphone issue | Run `/stt-doctor {"microphone": true}`; it opens the device the recording would use and reports why it fails |
 
 ## Files
 
@@ -263,6 +313,7 @@ realtimestt-bridge/
 │   ├── stt-once.md            # Slash command (runs stt-once.cjs)
 │   ├── stt-once.cjs           # One-shot recognition (multi-provider)
 │   ├── stt-models.cjs         # Download, select and remove models
+│   ├── stt-doctor.cjs         # Check whether this machine is ready to record
 │   ├── stt.cjs                # Model menu (calls stt-models)
 │   ├── stt-record.cjs         # Start/stop a hotkey recording
 │   ├── stt-hotkey-start.cjs   # Start the hotkey daemon
@@ -281,6 +332,8 @@ realtimestt-bridge/
 ├── stt_model_catalog.py       # The one model catalog
 ├── stt_model_downloader.py    # Model download and selection (CLI)
 ├── stt_model_cache.py         # Cache directory and selection of a model
+├── stt_microphone.py          # Device choice, recording stream, input level
+├── stt_doctor.py              # Readiness check: one report of everything a recording needs
 ├── stt_models.py              # Model manager: list, status, download, select, remove
 ├── agents/stt-agent.md        # Agent instructions
 ├── scripts/check_public_hygiene.py  # Zero-leak check of the public repo
@@ -290,6 +343,15 @@ realtimestt-bridge/
 ```
 
 ## Changelog
+
+### Unreleased
+- `/stt-doctor {}`: one report of everything a recording needs - Python,
+  packages per provider, model, microphone, API key - with the fix for every
+  failing check, before the user is asked to speak
+- A microphone that cannot be opened is named in the error, together with
+  PortAudio's reason
+- A missing API key and an invalid Gemini model are reported before the
+  recording starts, not after the user has spoken
 
 ### v2.0.1 (2026-12-04)
 - One model catalog (`stt_model_catalog.py`), checked against the Node table

@@ -13,7 +13,7 @@ set -euo pipefail
 PLUGIN_DIR="${STT_PLUGIN_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)}"
 COMMANDS_DIR="$HOME/.claude/commands"
 
-COMMANDS="stt-once stt-models stt-arm stt-disarm stt-hotkey-start stt-hotkey-stop stt-hotkey-status stt-record"
+COMMANDS="stt-once stt-models stt-doctor stt-arm stt-disarm stt-hotkey-start stt-hotkey-stop stt-hotkey-status stt-record"
 
 echo "=== RealtimeSTT Bridge - Install Commands ==="
 echo ""
@@ -50,6 +50,7 @@ echo ""
 echo "Available commands:"
 echo "  /stt-once {}           - Single speech recognition"
 echo "  /stt-models {}         - Download, select and remove models"
+echo "  /stt-doctor {}         - Check whether this machine is ready to record"
 echo "  /stt-arm {}            - Start continuous listening"
 echo "  /stt-disarm {}         - Stop continuous listening"
 echo "  /stt-hotkey-start {}   - Start the hotkey daemon"

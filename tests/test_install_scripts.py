@@ -14,7 +14,7 @@ from wrapper_tools import REPO_ROOT
 pytestmark = pytest.mark.skipif(shutil.which("bash") is None, reason="bash is not installed")
 
 COMMANDS = (
-    "stt-once", "stt-models", "stt-arm", "stt-disarm",
+    "stt-once", "stt-models", "stt-doctor", "stt-arm", "stt-disarm",
     "stt-hotkey-start", "stt-hotkey-stop", "stt-hotkey-status", "stt-record",
 )
 INSTALLER = REPO_ROOT / "install-stt-commands.sh"

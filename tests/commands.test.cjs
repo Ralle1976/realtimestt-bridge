@@ -132,6 +132,28 @@ test("commands/stt-once-improved.cjs: validates provider, inputs, and missing py
   assert.equal(JSON.parse(missingPy.stdout).error_type, "missing");
 });
 
+test("commands/stt-doctor.cjs: bad input is refused and a missing python is named", () => {
+  for (const [stdin, errorType] of [
+    ["{not json", "invalid_json"],
+    ["[]", "invalid_json"],
+    [JSON.stringify({ provider: "constructor" }), "invalid_provider"],
+    [JSON.stringify({ microphone: "yes" }), "invalid_input"],
+    [JSON.stringify({ microphone: true, seconds: 0 }), "invalid_input"],
+    [JSON.stringify({ seconds: 5 }), "invalid_input"]
+  ]) {
+    const res = runCommand("stt-doctor.cjs", { stdin });
+    assert.equal(res.status, 1);
+    assert.equal(JSON.parse(res.stdout).error_type, errorType);
+  }
+
+  const missingPy = runCommand("stt-doctor.cjs", {
+    stdin: "{}",
+    env: { STT_PYTHON: "definitely-nonexistent-python-binary-xyz" }
+  });
+  assert.equal(missingPy.status, 1);
+  assert.equal(JSON.parse(missingPy.stdout).error_type, "missing");
+});
+
 test("commands/stt-models.cjs & stt.cjs: isolated lifecycle, corrupt fallback, prototype safety", (t) => {
   const tmpDir = makeTempDir("stt-models-");
   t.after(() => fs.rmSync(tmpDir, { recursive: true, force: true }));
@@ -338,6 +360,7 @@ test("commands: the exit code agrees with the success field", () => {
   const cases = [
     ["stt-once.cjs", { stdin: "{not json", assert: (r) => r.success === false }],
     ["stt-once.cjs", { stdin: JSON.stringify({ provider: "nope" }), assert: (r) => r.success === false }],
+    ["stt-doctor.cjs", { stdin: JSON.stringify({ provider: "nope" }), assert: (r) => r.success === false }],
     ["stt-models.cjs", { stdin: JSON.stringify({ action: "nope" }), assert: (r) => r.success === false }],
     ["stt-models.cjs", { stdin: JSON.stringify({ action: "download" }), assert: (r) => r.success === false }],
     ["stt-record.cjs", { stdin: JSON.stringify({ action: "nope" }), assert: (r) => r.success === false }],

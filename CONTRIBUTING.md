@@ -58,6 +58,9 @@ files in the temp runtime directory.
 Verify the affected commands by hand after changes:
 
 ```bash
+# Readiness check: packages, model and microphone
+/stt-doctor {}
+
 # One-shot recognition
 /stt-once { "language": "de" }
 

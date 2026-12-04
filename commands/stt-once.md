@@ -14,3 +14,9 @@ model selected with `/stt-models` is used; without a selection, `tiny`.
 
 Return the JSON answer unchanged. When it reports `success: false`, show the
 `error_type` and the `message` and do not retry blindly.
+
+On `missing_dependencies` run `/stt-doctor {}`
+(`printf '%s' '{}' | node "${CLAUDE_PLUGIN_ROOT}/commands/stt-doctor.cjs"`) and
+work through its `fixes` with the user before recording again. On `audio_error`,
+or when `no_speech` repeats, run it with `{"microphone": true}` instead: only
+then does it open the microphone, so ask the user to speak while it measures.
