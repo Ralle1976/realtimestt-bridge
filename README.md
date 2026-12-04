@@ -111,13 +111,14 @@ Commands must be in `~/.claude/commands/`:
 
 ```bash
 # Automatic
-cd ~/claude-code-multimodel/plugins/realtimestt-bridge
+git clone https://github.com/Ralle1976/realtimestt-bridge.git
+cd realtimestt-bridge
 ./install-stt-commands.sh
 
-# Or manual
-ln -sf ~/claude-code-multimodel/plugins/realtimestt-bridge/commands/stt-once.cjs ~/.claude/commands/stt-once
-ln -sf ~/claude-code-multimodel/plugins/realtimestt-bridge/commands/stt-arm.cjs ~/.claude/commands/stt-arm
-ln -sf ~/claude-code-multimodel/plugins/realtimestt-bridge/commands/stt-disarm.cjs ~/.claude/commands/stt-disarm
+# Or manual, from the clone
+ln -sf "$PWD"/commands/stt-once.cjs ~/.claude/commands/stt-once
+ln -sf "$PWD"/commands/stt-arm.cjs ~/.claude/commands/stt-arm
+ln -sf "$PWD"/commands/stt-disarm.cjs ~/.claude/commands/stt-disarm
 ```
 
 ### Linux/WSL Dependencies
