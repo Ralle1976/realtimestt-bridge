@@ -10,6 +10,7 @@ import os
 import shutil
 import signal
 import subprocess
+import sys
 
 import pytest
 from wrapper_tools import REPO_ROOT, requires_node
@@ -90,7 +91,7 @@ def test_arm_stores_daemon_pid(node, arm):
 
 def test_arm_ignores_stale_pid_file(node, arm):
     """The PID file of a daemon that died must not block the next start."""
-    dead = subprocess.Popen(["true"])
+    dead = subprocess.Popen([sys.executable, "-c", "pass"])
     dead.wait()
     pid_file(arm).write_text(f"{dead.pid}\n")
     node.use_fake_python("daemon-runs")

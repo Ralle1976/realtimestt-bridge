@@ -7,11 +7,15 @@ checkout nor the real ~/.claude is touched.
 import os
 import shutil
 import subprocess
+import sys
 
 import pytest
 from wrapper_tools import REPO_ROOT
 
-pytestmark = pytest.mark.skipif(shutil.which("bash") is None, reason="bash is not installed")
+pytestmark = pytest.mark.skipif(
+    sys.platform == "win32" or shutil.which("bash") is None,
+    reason="POSIX bash install scripts are not run on Windows",
+)
 
 COMMANDS = (
     "stt-once", "stt-models", "stt-doctor", "stt-arm", "stt-disarm",

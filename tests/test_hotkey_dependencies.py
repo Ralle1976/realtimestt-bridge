@@ -64,6 +64,11 @@ def test_error_names_the_missing_package(monkeypatch, sandbox):
 
 def test_missing_recording_packages_lists_the_package(monkeypatch):
     """The helper reports the package to install, not the module name."""
+    monkeypatch.setattr(
+        stt_common,
+        "RECORDING_PACKAGES",
+        (("json", "json"), ("sounddevice", "sounddevice")),
+    )
     _hide(monkeypatch, "sounddevice")
 
     assert stt_common.missing_recording_packages() == ["sounddevice"]
