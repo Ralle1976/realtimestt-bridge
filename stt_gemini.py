@@ -35,12 +35,17 @@ from stt_common import (
     parse_positive_float_env,
     validate_language,
 )
+from stt_microphone import (
+    CHANNELS,
+    CHUNK,
+    RATE,
+    SILENCE_RMS_THRESHOLD,
+    open_recording_stream,
+    select_input_device,
+)
 
-# Audio recording parameters
-CHUNK = 1024
 FORMAT_PYAUDIO = None  # Set after import
-CHANNELS = 1
-RATE = 16000
+DEFAULT_GEMINI_MODEL = "gemini-2.5-pro"
 
 
 def check_dependencies():
@@ -95,35 +100,13 @@ def record_audio(max_seconds: float = 60.0, silence_threshold: float = 2.0) -> b
     frames = []
 
     try:
-        # Find the default input device
-        try:
-            default_device = p.get_default_input_device_info()
-            device_index = default_device["index"]
-        except OSError as exc:
-            device_index = None
-            for i in range(p.get_device_count()):
-                dev = p.get_device_info_by_index(i)
-                if dev["maxInputChannels"] > 0:
-                    device_index = i
-                    break
-
-            if device_index is None:
-                raise RuntimeError("No audio input device found") from exc
-
+        device = select_input_device(p)
         audio_format = FORMAT_PYAUDIO if FORMAT_PYAUDIO is not None else pyaudio.paInt16
-        stream = p.open(
-            format=audio_format,
-            channels=CHANNELS,
-            rate=RATE,
-            input=True,
-            input_device_index=device_index,
-            frames_per_buffer=CHUNK
-        )
+        stream = open_recording_stream(p, device, audio_format)
 
         start_time = time.time()
         last_sound_time = start_time
         has_speech = False
-        SILENCE_RMS_THRESHOLD = 500
 
         print("Recording... (speak now)", file=sys.stderr)
 
@@ -165,6 +148,14 @@ def record_audio(max_seconds: float = 60.0, silence_threshold: float = 2.0) -> b
     return wav_buffer.getvalue()
 
 
+def gemini_model() -> str:
+    """The model the CLI is asked for; STT_GEMINI_MODEL must be a plain model name."""
+    model = (os.getenv("STT_GEMINI_MODEL") or DEFAULT_GEMINI_MODEL).strip()
+    if not MODEL_NAME_PATTERN.fullmatch(model):
+        raise ValueError(f"Invalid STT_GEMINI_MODEL value: '{model}'")
+    return model
+
+
 def transcribe_with_gemini(audio_data: bytes, language: str = None) -> dict:
     """Use Gemini CLI to transcribe audio."""
     try:
@@ -177,12 +168,13 @@ def transcribe_with_gemini(audio_data: bytes, language: str = None) -> dict:
             "retryable": False
         }
 
-    gemini_model = (os.getenv("STT_GEMINI_MODEL") or "gemini-2.5-pro").strip()
-    if not MODEL_NAME_PATTERN.fullmatch(gemini_model):
+    try:
+        model = gemini_model()
+    except ValueError as exc:
         return {
             "success": False,
             "error": "invalid_config",
-            "message": f"Invalid STT_GEMINI_MODEL value: '{gemini_model}'",
+            "message": str(exc),
             "retryable": False
         }
 
@@ -214,7 +206,7 @@ def transcribe_with_gemini(audio_data: bytes, language: str = None) -> dict:
 
         # Pass prompt via stdin to prevent CLI flag injection and OS command-line length limits
         result = subprocess.run(
-            [gemini_bin, "-m", gemini_model],
+            [gemini_bin, "-m", model],
             input=prompt,
             capture_output=True,
             text=True,
@@ -305,6 +297,8 @@ def main():
         silence_threshold = parse_positive_float_env(
             "STT_SILENCE_THRESHOLD", 2.0, min_value=0.05, max_value=300.0
         )
+        # Checked here as well: a typo in STT_GEMINI_MODEL must not cost a recording.
+        gemini_model()
     except ValueError as exc:
         print(json.dumps({
             "success": False,
@@ -326,7 +320,7 @@ def main():
         else:
             result = transcribe_with_gemini(audio_data, language)
 
-    except RuntimeError as e:
+    except (RuntimeError, OSError) as e:
         result = {
             "success": False,
             "error": "audio_error",

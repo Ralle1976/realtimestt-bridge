@@ -100,6 +100,32 @@ def test_main_reports_audio_error(monkeypatch, capsys):
     }
 
 
+def test_main_reports_microphone_open_failure(monkeypatch, capsys):
+    """PortAudio refusing the device is an audio_error, not an unexpected error."""
+    message = "Could not open the input device 'Mic': [Errno -9997] Invalid sample rate"
+    _dependencies_present(monkeypatch)
+    _stub_recorder(monkeypatch, error=OSError(message))
+
+    out = _main_json(capsys)
+
+    assert out == {"success": False, "error": "audio_error", "message": message}
+
+
+def test_main_rejects_invalid_model_before_recording(monkeypatch, capsys):
+    """A typo in STT_GEMINI_MODEL is refused before the user has spoken."""
+    monkeypatch.setenv("STT_GEMINI_MODEL", "bad;model")
+    cli_calls = _dependencies_present(monkeypatch)
+    calls = _stub_recorder(monkeypatch)
+
+    out = _main_json(capsys)
+
+    assert out["success"] is False
+    assert out["error"] == "invalid_config"
+    assert "bad;model" in out["message"]
+    assert calls == []
+    assert [call.command for call in cli_calls] == [PROBE]
+
+
 def test_main_reports_unexpected_error(monkeypatch, capsys):
     """Any other exception still ends in JSON instead of a traceback."""
     _dependencies_present(monkeypatch)

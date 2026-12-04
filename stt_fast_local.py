@@ -44,13 +44,17 @@ from stt_common import (
     parse_positive_float_env,
     validate_language,
 )
+from stt_microphone import (
+    CHANNELS,
+    CHUNK,
+    RATE,
+    SILENCE_RMS_THRESHOLD,
+    open_recording_stream,
+    select_input_device,
+)
 from stt_model_cache import check_model_downloaded, resolve_model
 
-# Audio recording parameters
-CHUNK = 1024
-FORMAT_PYAUDIO = None
-CHANNELS = 1
-RATE = 16000
+FORMAT_PYAUDIO = None  # Set after import
 
 
 def check_dependencies():
@@ -89,34 +93,13 @@ def record_audio(max_seconds: float = 60.0, silence_threshold: float = 2.0) -> b
     frames = []
 
     try:
-        try:
-            default_device = p.get_default_input_device_info()
-            device_index = default_device["index"]
-        except OSError as exc:
-            device_index = None
-            for i in range(p.get_device_count()):
-                dev = p.get_device_info_by_index(i)
-                if dev["maxInputChannels"] > 0:
-                    device_index = i
-                    break
-
-            if device_index is None:
-                raise RuntimeError("No audio input device found") from exc
-
+        device = select_input_device(p)
         audio_format = FORMAT_PYAUDIO if FORMAT_PYAUDIO is not None else pyaudio.paInt16
-        stream = p.open(
-            format=audio_format,
-            channels=CHANNELS,
-            rate=RATE,
-            input=True,
-            input_device_index=device_index,
-            frames_per_buffer=CHUNK
-        )
+        stream = open_recording_stream(p, device, audio_format)
 
         start_time = time.time()
         last_sound_time = start_time
         has_speech = False
-        SILENCE_RMS_THRESHOLD = 500
 
         print("Recording... (speak now)", file=sys.stderr)
 
@@ -351,7 +334,7 @@ def main():
         else:
             result = transcribe_local(audio_data, language, model_size)
 
-    except RuntimeError as e:
+    except (RuntimeError, OSError) as e:
         result = {
             "success": False,
             "error": "audio_error",

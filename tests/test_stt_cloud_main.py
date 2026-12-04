@@ -56,8 +56,27 @@ def test_main_reports_missing_dependencies(monkeypatch, capsys):
     assert calls == []
 
 
+def test_main_needs_api_key_before_recording(monkeypatch, capsys):
+    """Without a key the recording could not be used: refuse before it is taken.
+
+    The user used to speak a sentence, wait, and then read that the key is
+    missing.
+    """
+    _dependencies_present(monkeypatch)
+    monkeypatch.setenv("OPENAI_API_KEY", "   ")
+    calls = _stub_recorder(monkeypatch)
+
+    out = _main_json(capsys)
+
+    assert out["error"] == "auth"
+    assert "OPENAI_API_KEY" in out["message"]
+    assert out["retryable"] is False
+    assert calls == []
+
+
 def test_main_rejects_short_audio(monkeypatch, capsys):
     """Less than 1000 bytes counts as silence; nothing is sent to OpenAI."""
+    monkeypatch.setenv("OPENAI_API_KEY", FAKE_KEY)
     seen = _dependencies_present(monkeypatch)
     _stub_recorder(monkeypatch, audio_data=b"\0" * 999)
 
@@ -83,6 +102,7 @@ def test_main_sends_audio_from_1000_bytes(monkeypatch, capsys):
 
 def test_main_reports_audio_error(monkeypatch, capsys):
     """A RuntimeError from the recorder is reported as audio_error."""
+    monkeypatch.setenv("OPENAI_API_KEY", FAKE_KEY)
     _dependencies_present(monkeypatch)
     _stub_recorder(monkeypatch, error=RuntimeError("No audio input device found"))
 
@@ -95,8 +115,21 @@ def test_main_reports_audio_error(monkeypatch, capsys):
     }
 
 
+def test_main_reports_microphone_open_failure(monkeypatch, capsys):
+    """PortAudio refusing the device is an audio_error, not an unexpected error."""
+    message = "Could not open the input device 'Mic': [Errno -9997] Invalid sample rate"
+    monkeypatch.setenv("OPENAI_API_KEY", FAKE_KEY)
+    _dependencies_present(monkeypatch)
+    _stub_recorder(monkeypatch, error=OSError(message))
+
+    out = _main_json(capsys)
+
+    assert out == {"success": False, "error": "audio_error", "message": message}
+
+
 def test_main_reports_unexpected_error(monkeypatch, capsys):
     """Any other exception still ends in JSON instead of a traceback."""
+    monkeypatch.setenv("OPENAI_API_KEY", FAKE_KEY)
     _dependencies_present(monkeypatch)
     _stub_recorder(monkeypatch, error=ValueError("bad sample rate"))
 

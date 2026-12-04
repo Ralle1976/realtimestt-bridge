@@ -36,12 +36,16 @@ from stt_common import (
     parse_positive_float_env,
     validate_language,
 )
+from stt_microphone import (
+    CHANNELS,
+    CHUNK,
+    RATE,
+    SILENCE_RMS_THRESHOLD,
+    open_recording_stream,
+    select_input_device,
+)
 
-# Audio recording parameters
-CHUNK = 1024
 FORMAT_PYAUDIO = None  # Set after import
-CHANNELS = 1
-RATE = 16000  # Whisper optimal sample rate
 
 
 def check_dependencies():
@@ -84,38 +88,13 @@ def record_audio(max_seconds: float = 60.0, silence_threshold: float = 2.0) -> b
     frames = []
 
     try:
-        # Find the default input device
-        try:
-            default_device = p.get_default_input_device_info()
-            device_index = default_device["index"]
-        except OSError as exc:
-            # Fallback to first available input device
-            device_index = None
-            for i in range(p.get_device_count()):
-                dev = p.get_device_info_by_index(i)
-                if dev["maxInputChannels"] > 0:
-                    device_index = i
-                    break
-
-            if device_index is None:
-                raise RuntimeError("No audio input device found") from exc
-
+        device = select_input_device(p)
         audio_format = FORMAT_PYAUDIO if FORMAT_PYAUDIO is not None else pyaudio.paInt16
-        stream = p.open(
-            format=audio_format,
-            channels=CHANNELS,
-            rate=RATE,
-            input=True,
-            input_device_index=device_index,
-            frames_per_buffer=CHUNK
-        )
+        stream = open_recording_stream(p, device, audio_format)
 
         start_time = time.time()
         last_sound_time = start_time
         has_speech = False
-
-        # RMS threshold for silence detection (adjust as needed)
-        SILENCE_RMS_THRESHOLD = 500
 
         print("Recording... (speak now)", file=sys.stderr)
 
@@ -162,6 +141,19 @@ def record_audio(max_seconds: float = 60.0, silence_threshold: float = 2.0) -> b
     return wav_buffer.getvalue()
 
 
+def missing_api_key_error() -> dict:
+    """The answer to a missing OPENAI_API_KEY, before or after a recording."""
+    return {
+        "success": False,
+        "error": "auth",
+        "message": (
+            "OPENAI_API_KEY environment variable not set. "
+            "Set it with: export OPENAI_API_KEY='your-key'"
+        ),
+        "retryable": False
+    }
+
+
 def transcribe_with_openai(audio_data: bytes, language: str = None) -> dict:
     """Send audio to OpenAI Whisper API for transcription."""
     import openai
@@ -178,15 +170,7 @@ def transcribe_with_openai(audio_data: bytes, language: str = None) -> dict:
 
     api_key = (os.getenv("OPENAI_API_KEY") or "").strip()
     if not api_key:
-        return {
-            "success": False,
-            "error": "auth",
-            "message": (
-                "OPENAI_API_KEY environment variable not set. "
-                "Set it with: export OPENAI_API_KEY='your-key'"
-            ),
-            "retryable": False
-        }
+        return missing_api_key_error()
 
     client = openai.OpenAI(api_key=api_key, timeout=60.0)
 
@@ -288,6 +272,11 @@ def main():
         }))
         return
 
+    # The key is needed after the recording; a missing one must not cost one.
+    if not (os.getenv("OPENAI_API_KEY") or "").strip():
+        print(json.dumps(missing_api_key_error()))
+        return
+
     try:
         # Record audio
         audio_data = record_audio(max_seconds=max_seconds, silence_threshold=silence_threshold)
@@ -302,7 +291,7 @@ def main():
             # Transcribe with OpenAI
             result = transcribe_with_openai(audio_data, language)
 
-    except RuntimeError as e:
+    except (RuntimeError, OSError) as e:
         result = {
             "success": False,
             "error": "audio_error",
