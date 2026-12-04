@@ -226,6 +226,21 @@ def set_selected_model(model_key):
     return True
 
 
+def _download_targets():
+    """Jeder Katalogeintrag mit eigenem Repository.
+
+    Mehrere Namen koennen auf ein Repository zeigen: turbo ist distil-de,
+    distil-large ist distil-en. Ein Alias wuerde dieselben Dateien ein zweites
+    Mal laden.
+    """
+    seen = set()
+    for model_key, info in MODELS.items():
+        if info["hf_id"] in seen:
+            continue
+        seen.add(info["hf_id"])
+        yield model_key
+
+
 def download_all_models():
     """Laedt alle nicht-heruntergeladenen Modelle herunter."""
     results = []
@@ -233,20 +248,17 @@ def download_all_models():
     success = 0
     skipped = 0
 
+    targets = list(_download_targets())
+
     # Berechne Gesamtgroesse
     total_size_mb = sum(
-        MODELS[m]["size_mb"] for m in MODELS
-        if not is_model_downloaded(m) and m != "turbo"  # turbo ist Alias
+        MODELS[m]["size_mb"] for m in targets if not is_model_downloaded(m)
     )
 
     print("\n=== Download aller STT-Modelle ===", file=sys.stderr)
     print(f"Zu laden: {total_size_mb} MB total\n", file=sys.stderr)
 
-    for model_key in MODELS:
-        # Skip turbo (ist Alias fuer distil-de)
-        if model_key == "turbo":
-            continue
-
+    for model_key in targets:
         total += 1
 
         if is_model_downloaded(model_key):

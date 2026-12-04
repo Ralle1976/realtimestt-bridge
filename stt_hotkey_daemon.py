@@ -41,6 +41,7 @@ from stt_common import (
     safe_terminate_process,
     validate_language,
 )
+from stt_model_cache import check_model_downloaded, resolve_model
 
 # Private per-user runtime directory (cross-platform, prevents /tmp symlink attacks)
 RUNTIME_DIR = get_runtime_dir()
@@ -53,13 +54,6 @@ EVENTS_FILE = Path.home() / ".claude" / "stt_events.jsonl"
 LOG_FILE = Path.home() / ".claude" / "stt_hotkey.log"
 
 # Konfiguration
-MODEL = (os.getenv("STT_MODEL") or "distil-de").strip() or "distil-de"
-try:
-    LANGUAGE = validate_language(os.getenv("STT_LANGUAGE", "de")) or "de"
-except ValueError:
-    LANGUAGE = "de"
-SAMPLE_RATE = 16000
-
 MODEL_MAPPING = {
     "tiny": "tiny",
     "base": "base",
@@ -71,6 +65,16 @@ MODEL_MAPPING = {
     "distil-large": "distil-large-v3",
     "turbo": "large-v3-turbo",
 }
+
+# Wie /stt-once: ein explizites STT_MODEL schlaegt die Auswahl von /stt-models,
+# sonst der gleiche Default wie dort. Der Daemon las die Auswahl nie und
+# kuendigte stattdessen ein 1.6 GB Modell an, das /stt-once nie benutzte.
+MODEL = resolve_model(MODEL_MAPPING, "tiny")
+try:
+    LANGUAGE = validate_language(os.getenv("STT_LANGUAGE", "de")) or "de"
+except ValueError:
+    LANGUAGE = "de"
+SAMPLE_RATE = 16000
 
 
 def log(msg):
@@ -101,14 +105,21 @@ def write_status(status: str, extra: dict = None):
 def write_startup_status():
     """Meldet beim Start, ob der Daemon aufnehmen kann.
 
-    Die Pakete laedt der Daemon erst bei der ersten Aufnahme. Ohne diese
-    Pruefung meldete er "ready", obwohl er nichts aufnehmen konnte.
+    Die Pakete und das Modell laedt der Daemon erst bei der ersten Aufnahme.
+    Ohne diese Pruefung meldete er "ready", obwohl er nichts aufnehmen konnte.
     """
     missing = missing_recording_packages()
     if missing:
         log(f"ERROR: fehlende Pakete: {', '.join(missing)} (pip install {' '.join(missing)})")
         write_status("error", {"message": f"Fehlende Pakete: {', '.join(missing)}"})
         return
+
+    missing_model = check_model_downloaded(MODEL)
+    if missing_model:
+        log(f"ERROR: {missing_model['message']}")
+        write_status("error", {"message": missing_model["message"]})
+        return
+
     write_status("ready")
 
 

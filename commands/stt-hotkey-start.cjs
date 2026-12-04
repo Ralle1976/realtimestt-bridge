@@ -62,7 +62,9 @@ async function main() {
   const paths = getRuntimePaths();
   const payload = await readStdinJson();
 
-  const modelCheck = validateModelName(payload.model, (process.env.STT_MODEL || "distil-de").trim() || "distil-de");
+  // No default here: without a model in the payload or the environment the
+  // daemon uses the model selected with /stt-models.
+  const modelCheck = validateModelName(payload.model, (process.env.STT_MODEL || "").trim() || null);
   if (!modelCheck.ok) {
     console.log(JSON.stringify({
       success: false,
@@ -104,18 +106,24 @@ async function main() {
     args: spawnArgs,
     options: spawnOptions
   } = pythonSpawn(pythonCmd, [DAEMON_SCRIPT, "start"]);
+  const daemonEnv = {
+    ...process.env,
+    STT_RUNTIME_DIR: paths.runtimeDir,
+    STT_LANGUAGE: langCheck.value || "de"
+  };
+  // STT_MODEL stays unset when the caller named none: the daemon then uses
+  // the model selected with /stt-models.
+  if (modelCheck.value !== null) {
+    daemonEnv.STT_MODEL = modelCheck.value;
+  }
+
   const child = spawn(spawnCommand, spawnArgs, {
     ...spawnOptions,
     stdio: ["ignore", "pipe", "pipe"],
     // A detached process on Windows does not write into the pipes of its
     // parent, so the error of the daemon would be lost.
     detached: process.platform !== "win32",
-    env: {
-      ...process.env,
-      STT_RUNTIME_DIR: paths.runtimeDir,
-      STT_MODEL: modelCheck.value,
-      STT_LANGUAGE: langCheck.value || "de"
-    }
+    env: daemonEnv
   });
 
   let stdout = "";

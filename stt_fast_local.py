@@ -25,7 +25,7 @@ Environment Variables:
   STT_MAX_SECONDS - Maximum recording time in seconds, default: 60
   STT_SILENCE_THRESHOLD - Silence duration to stop recording, default: 2.0
   STT_MODEL - Whisper model: "tiny", "base", "small", "distil-de", "distil-en"
-             default: "tiny"
+             default: the model selected with /stt-models, else "tiny"
 """
 
 import io
@@ -36,6 +36,7 @@ import time
 import wave
 
 from stt_common import calculate_rms, parse_positive_float_env, validate_language
+from stt_model_cache import check_model_downloaded, resolve_model
 
 # Audio recording parameters
 CHUNK = 1024
@@ -170,6 +171,9 @@ MODEL_LANGUAGE = {
     "distil-de": "de",
     "distil-en": "en",
 }
+
+# Used when neither STT_MODEL nor a selection with /stt-models says otherwise
+DEFAULT_MODEL = "tiny"
 
 
 def get_model(model_size: str):
@@ -309,7 +313,7 @@ def main():
         }))
         return
 
-    model_size = (os.getenv("STT_MODEL") or "").strip() or "tiny"
+    model_size = resolve_model(MODEL_MAPPING, DEFAULT_MODEL)
 
     # Validate model - includes new distil models as additional options
     valid_models = list(MODEL_MAPPING.keys())
@@ -319,6 +323,13 @@ def main():
             "error": "invalid_model",
             "message": f"Invalid model '{model_size}'. Use: {', '.join(valid_models)}"
         }))
+        return
+
+    # A model that is not in the cache would be downloaded inside this call,
+    # after the recording. Check it before the microphone opens.
+    missing_model = check_model_downloaded(model_size)
+    if missing_model:
+        print(json.dumps(missing_model))
         return
 
     try:

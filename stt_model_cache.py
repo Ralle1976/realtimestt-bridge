@@ -4,9 +4,14 @@ STT model catalog and local model cache.
 Shared by the model management scripts: the catalog of selectable
 Whisper models with their HuggingFace IDs, the resolution of a model to
 its cache directory, the download state and the removal of broken downloads.
+It also holds the selection: which model /stt-models selected, so that the
+transcribing scripts use the same answer the manager writes.
 """
 
+import os
 import shutil
+from pathlib import Path
+from typing import Optional
 
 from stt_common import get_hf_cache_dir, is_path_within
 
@@ -48,6 +53,11 @@ MODELS = {
         "size_mb": 1500,
         "description": "Beste Wahl fuer Englisch"
     },
+    "distil-large": {
+        "hf_id": "distil-large-v3",
+        "size_mb": 1500,
+        "description": "Nur Englisch (gleicher Download wie distil-en)"
+    },
     "turbo": {
         "hf_id": "large-v3-turbo",
         "size_mb": 1600,
@@ -56,6 +66,67 @@ MODELS = {
 }
 
 HF_CACHE_DIR = get_hf_cache_dir()
+
+
+def get_config_dir() -> Path:
+    """Verzeichnis der Modellauswahl (STT_CONFIG_DIR hat Vorrang)."""
+    override = os.getenv("STT_CONFIG_DIR", "").strip()
+    return Path(override) if override else Path.home() / ".config" / "claude-stt"
+
+
+def read_selected_model(valid_names) -> Optional[str]:
+    """Liefert das mit /stt-models ausgewahlte Modell, sonst None.
+
+    Die Datei ist Benutzereingabe: sie zaehlt nur, wenn sie eine regulaere
+    Datei und kein Symlink ist und genau einen bekannten Namen enthaelt.
+    """
+    path = get_config_dir() / "selected_model"
+    try:
+        if path.is_symlink() or not path.is_file():
+            return None
+        selected = path.read_text(encoding="utf-8").strip()
+    except OSError:
+        return None
+    return selected if selected in valid_names else None
+
+
+def resolve_model(valid_names, default: str) -> str:
+    """Das zu verwendende Modell: ein explizites STT_MODEL schlaegt die Auswahl.
+
+    Ohne diese Aufloesung erreichte das mit /stt-models gewaehlte Modell nie
+    eine Transkription: jeder Einstiegspunkt trug seinen eigenen festen
+    Default und keiner las die Auswahl.
+    """
+    explicit = (os.getenv("STT_MODEL") or "").strip()
+    if explicit:
+        return explicit
+    return read_selected_model(valid_names) or default
+
+
+def check_model_downloaded(model_key) -> Optional[dict]:
+    """Meldet ein Modell, das nicht im Cache liegt, bevor das Mikrofon oeffnet.
+
+    Ein fehlendes Modell wurde bisher innerhalb des Aufrufs heruntergeladen:
+    die Aufnahme war schon gemacht, der Aufrufer sah keine Ausgabe, und der
+    Wrapper beendete den Prozess nach drei Minuten. Das hier antwortet in
+    unter einer Sekunde und nennt den Befehl, der den Download uebernimmt.
+    """
+    if is_model_downloaded(model_key):
+        return None
+
+    size_mb = MODELS.get(model_key, {}).get("size_mb")
+    size = f"{size_mb} MB" if size_mb else "unbekannte Groesse"
+    return {
+        "success": False,
+        "error": "model_not_downloaded",
+        "message": (
+            f"Modell '{model_key}' ({size}) ist nicht heruntergeladen. "
+            f"Herunterladen mit: /stt-models "
+            f'{{"action": "download", "model": "{model_key}"}}'
+        ),
+        "model": model_key,
+        "retryable": True
+    }
 
 
 def get_model_cache_dir(model_key):

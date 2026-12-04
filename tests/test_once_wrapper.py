@@ -71,8 +71,18 @@ def test_defaults_reach_the_script(node):
         # The default is the number 2, so the wrapper sends "2"; the Python
         # side reads it as the float 2.0.
         "STT_SILENCE_THRESHOLD": "2",
-        "STT_MODEL": "tiny",
+        # No STT_MODEL: the Python side uses the model selected with
+        # /stt-models, which the wrapper must not overwrite with a default.
     }
+
+
+def test_environment_model_is_not_overwritten(node):
+    """An STT_MODEL from the environment survives a payload without a model."""
+    node.use_fake_python()
+
+    node.run_json("stt-once.cjs", STT_MODEL="small")
+
+    assert node.calls[0]["stt_env"].get("STT_MODEL") == "small"
 
 
 def test_unknown_provider(node):

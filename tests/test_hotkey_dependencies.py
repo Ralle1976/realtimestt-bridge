@@ -12,6 +12,13 @@ import stt_common
 import stt_hotkey_daemon
 
 
+def _store_model(cache_dir, repo):
+    """Lay out a HuggingFace cache entry with the weights, as a download leaves it."""
+    snapshot = cache_dir / f"models--{repo.replace('/', '--')}" / "snapshots" / "rev"
+    snapshot.mkdir(parents=True)
+    (snapshot / "model.bin").write_bytes(b"weights")
+
+
 def _status(sandbox):
     """The status the daemon wrote for itself."""
     return json.loads(sandbox.STATUS_FILE.read_text(encoding="utf-8"))
@@ -30,8 +37,9 @@ def _hide(monkeypatch, module_name):
 
 
 def test_ready_when_the_packages_are_there(monkeypatch, sandbox):
-    """With every recording package installed the daemon reports ready."""
+    """With every recording package installed and the model in the cache: ready."""
     monkeypatch.setattr(stt_common, "RECORDING_PACKAGES", (("json", "json"),))
+    _store_model(sandbox.HF_CACHE_DIR, "Systran/faster-whisper-tiny")
 
     stt_hotkey_daemon.write_startup_status()
 

@@ -122,7 +122,10 @@ def test_download_action_reports_errors(monkeypatch, capsys, model, error):
 def test_download_all_action(sandbox, online, monkeypatch, capsys):
     """download-all answers with the summary of every model."""
     _fake_download(monkeypatch, sandbox)
-    without_turbo = [model for model in stt_model_downloader.MODELS if model != "turbo"]
+    # One entry per repository; turbo and distil-large are aliases.
+    without_turbo = [
+        "tiny", "base", "small", "medium", "large-v3", "distil-de", "distil-en",
+    ]
 
     result = _run_json(monkeypatch, capsys, "download-all")
 

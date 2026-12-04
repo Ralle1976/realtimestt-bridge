@@ -35,14 +35,17 @@ function runPythonScript(script, validated) {
     const scriptPath = path.join(__dirname, "..", script);
     const pythonCmd = resolvePythonCommand();
 
-    // Build environment
+    // Build environment. STT_MODEL stays unset when the caller named none:
+    // the Python side then uses the model selected with /stt-models.
     const env = {
       ...process.env,
       STT_LANGUAGE: validated.language,
       STT_MAX_SECONDS: String(validated.maxSeconds),
-      STT_SILENCE_THRESHOLD: String(validated.silenceThreshold),
-      STT_MODEL: validated.model
+      STT_SILENCE_THRESHOLD: String(validated.silenceThreshold)
     };
+    if (validated.model !== null) {
+      env.STT_MODEL = validated.model;
+    }
 
     // For RealtimeSTT compatibility
     if (validated.silenceTimeout !== null) {
@@ -192,7 +195,9 @@ async function main() {
   });
   if (!silenceTimeoutCheck.ok) failJson("invalid_input", silenceTimeoutCheck.message, { provider });
 
-  const modelCheck = validateModelName(payload.model, "tiny");
+  // No default here: without a model in the payload the Python side falls
+  // back to the model selected with /stt-models.
+  const modelCheck = validateModelName(payload.model, null);
   if (!modelCheck.ok) failJson("invalid_input", modelCheck.message, { provider });
 
   console.error(`STT Provider: ${provider} (${script})`);

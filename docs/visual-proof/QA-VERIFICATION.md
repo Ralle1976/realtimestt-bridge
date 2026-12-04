@@ -107,29 +107,41 @@ other entries of the scorecard that need a decision from the maintainer.
 
 ## The decisions that are still open
 
-Ordered by what they cost a buyer.
+Ordered by what they cost a buyer. Decisions 3, 4 and the model half of 6 were closed
+on `fleet/job-mx8txvos-3014aa`; they stay listed with what was done, so that a later
+round does not repeat the work.
 
 1. **The format of the commands (check 2).** The manifest offers a format the host does
    not document. Either the commands become `.md` files, or the repository stops claiming
    that the manifest registers them. Until then a plugin install gives a plugin without
-   commands.
+   commands. **Still open:** this needs a decision from the maintainer and a host to
+   verify it in.
 2. **The identity of the recommended model (check 5).** `distil-de` is the multilingual
    large-v3-turbo. The name, the description and the speed belong to a model that does
    not exist in the catalog. Either the catalog gets the truth, or the recommendation
-   changes to a model that is there.
+   changes to a model that is there. **Still open:** the entry is a claim about a model,
+   and correcting it changes what the recommendation means.
 3. **The first use of a model (check 6).** The wrapper ends the call after 180 s, the
    download needs about 25 minutes on a normal line, and nothing is printed in between.
-   The wrapper should tell the user that the model is being downloaded, and the download
-   should continue outside the call.
+   **Closed.** `/stt-once` and the daemon check the model before the microphone opens and
+   answer `model_not_downloaded` with the size and the download command, in under a
+   second. No recording is taken for a model that is not there, and the download runs
+   outside the call. The cost: a first use needs one explicit
+   `/stt-models {"action": "download", ...}` step, which the README now documents.
 4. **The selected model (check 7).** `select` writes a file that the transcription does
-   not read. One line in `commands/stt-once.cjs` decides whether the selection means
-   something.
+   not read. **Closed.** One resolver in `stt_model_cache.py` reads the selection;
+   `/stt-once`, `stt_fast_local.py` and the hotkey daemon all use it, and the wrappers no
+   longer overwrite it with a hardcoded default. An explicit `model` in the payload and
+   `STT_MODEL` in the environment still win.
 5. **One rule for the exit codes (check 10).** "Nothing to do" is an error for
    `/stt-disarm` and a success for `/stt-hotkey-stop`; `/stt-models` leaves with 0 after
-   `success: false`. One table for the wrappers would end the contradiction.
+   `success: false`. One table for the wrappers would end the contradiction. **Still
+   open.**
 6. **The package of `/stt-arm` (check 9).** The README names `RealtimeSTT` only as the
-   install line of the `local` provider, and the section of `/stt-arm` names none. The
-   daemon also announces the 1.6 GB model while `/stt-once` starts with `tiny`.
+   install line of the `local` provider, and the section of `/stt-arm` names none.
+   **Still open.** The model half is closed: the daemon uses the same selection and the
+   same default as `/stt-once`, and reports a missing model in its status instead of a
+   ready it cannot deliver.
 
 ## Not tested
 

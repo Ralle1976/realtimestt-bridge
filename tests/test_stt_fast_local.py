@@ -144,6 +144,13 @@ def _wav(data):
         return wav.getparams(), wav.readframes(wav.getnframes())
 
 
+def _store_model(cache_dir, repo):
+    """Lay out a HuggingFace cache entry with the weights, as a download leaves it."""
+    snapshot = cache_dir / f"models--{repo.replace('/', '--')}" / "snapshots" / "rev"
+    snapshot.mkdir(parents=True)
+    (snapshot / "model.bin").write_bytes(b"weights")
+
+
 @pytest.mark.parametrize(
     "missing", [("faster_whisper",), ("pyaudio",), ("pyaudio", "faster_whisper")]
 )
@@ -264,8 +271,9 @@ def test_read_error_releases_the_device(monkeypatch):
     assert audio.stream.stopped and audio.stream.closed and audio.terminated
 
 
-def test_main_records_and_transcribes(monkeypatch, capsys):
+def test_main_records_and_transcribes(monkeypatch, capsys, sandbox):
     """Dependency check, recording and model work together on real WAV data."""
+    _store_model(sandbox.HF_CACHE_DIR, "Systran/faster-whisper-tiny")
     audio = _fake_pyaudio(monkeypatch, chunks=[LOUD, SILENT])
     uploads = []
     _fake_whisper(monkeypatch, uploads)

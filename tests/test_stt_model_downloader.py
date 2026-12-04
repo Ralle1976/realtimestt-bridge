@@ -16,8 +16,11 @@ import stt_model_downloader
 # Models of the vanilla Systran repositories with their catalog size in MB.
 _SYSTRAN_SIZES = [("tiny", 75), ("base", 142), ("large-v3", 3100)]
 
-# turbo is a second name for distil-de and is never downloaded on its own.
-_WITHOUT_TURBO = [model for model in stt_model_downloader.MODELS if model != "turbo"]
+# One entry per repository: turbo is a second name for distil-de and
+# distil-large one for distil-en, so neither is fetched on its own.
+_WITHOUT_TURBO = [
+    "tiny", "base", "small", "medium", "large-v3", "distil-de", "distil-en",
+]
 
 
 @pytest.fixture(autouse=True)
@@ -228,10 +231,10 @@ def test_download_reports_load_errors(sandbox, online, monkeypatch, cause, error
 
 
 def test_download_all_fetches_every_model(sandbox, online, monkeypatch):
-    """Every model that is not cached is fetched; the turbo alias is left out.
+    """Every model that is not cached is fetched; the aliases are left out.
 
-    turbo is a second name for distil-de, so downloading it would fetch the
-    same files twice.
+    turbo is a second name for distil-de and distil-large one for distil-en,
+    so fetching them would download the same files twice.
     """
     calls = _fake_download(monkeypatch, sandbox)
 
@@ -246,6 +249,7 @@ def test_download_all_fetches_every_model(sandbox, online, monkeypatch):
     assert all(entry["status"] == "success" for entry in result["results"])
     assert len(calls) == len(_WITHOUT_TURBO)
     assert [call[0] for call in calls].count("large-v3-turbo") == 1
+    assert [call[0] for call in calls].count("distil-large-v3") == 1
     assert all(stt_model_downloader.is_model_downloaded(model) for model in _WITHOUT_TURBO)
 
 

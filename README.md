@@ -8,9 +8,18 @@ Speech-to-Text for Claude Code with multiple provider support.
 # Install dependencies
 pip install faster-whisper pyaudio
 
+# Download the model once (75 MB, ~1 minute on a normal line)
+/stt-models {"action": "download", "model": "tiny"}
+
 # Use in Claude Code
 /stt-once {}
 ```
+
+`/stt-once` checks the model before it opens the microphone. A model that is
+not downloaded is reported in under a second, with the command that fetches
+it; the recording is not taken and thrown away. Downloading inside the call
+would keep the command silent for as long as the download takes, and the
+1.6 GB models need about 25 minutes.
 
 ## Providers
 
@@ -56,7 +65,10 @@ export OPENAI_API_KEY="your-key"
 }
 ```
 
-All parameters optional. Default: fast provider with tiny model.
+All parameters optional. Without `model`, the model selected with
+`/stt-models` is used; without a selection, `tiny`. An explicit `model` in the
+payload wins over the selection, and `STT_MODEL` in the environment wins over
+both. `/stt-once` and the hotkey daemon resolve the model the same way.
 
 **Models for fast provider:**
 - `tiny` - Fastest (~2-3 sec for 10 sec audio)
@@ -150,6 +162,7 @@ pactl list short sources
 |------------|---------|--------|
 | no_speech | No voice detected | Speak louder, check microphone |
 | missing_dependencies | Package not installed | `pip install <package>` |
+| model_not_downloaded | Model not in the cache | `/stt-models {"action": "download", "model": "<name>"}` |
 | timeout | Recording too long | Reduce max_seconds |
 | audio_error | Microphone issue | Check audio devices |
 

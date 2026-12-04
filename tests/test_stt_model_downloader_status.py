@@ -13,7 +13,8 @@ from types import SimpleNamespace
 import stt_model_downloader
 
 MODEL_KEYS = [
-    "tiny", "base", "small", "medium", "large-v3", "distil-de", "distil-en", "turbo",
+    "tiny", "base", "small", "medium", "large-v3", "distil-de", "distil-en",
+    "distil-large", "turbo",
 ]
 
 

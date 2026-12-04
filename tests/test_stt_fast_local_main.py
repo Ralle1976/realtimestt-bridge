@@ -53,6 +53,15 @@ def _dependencies_present(monkeypatch):
     monkeypatch.setitem(sys.modules, "faster_whisper", whisper)
 
 
+def _model_present(monkeypatch):
+    """Let main() pass the check for a model that is in the cache.
+
+    The check itself is covered by test_selected_model.py against real cache
+    directories; these tests are about the decisions around it.
+    """
+    monkeypatch.setattr(stt_fast_local, "check_model_downloaded", lambda model: None)
+
+
 def _main_json(capsys):
     """Run main() and return the JSON it printed."""
     stt_fast_local.main()
@@ -92,6 +101,7 @@ def test_main_accepts_every_mapped_model(monkeypatch, capsys, model):
     """Each name in MODEL_MAPPING passes validation and reaches the result."""
     monkeypatch.setenv("STT_MODEL", model)
     _dependencies_present(monkeypatch)
+    _model_present(monkeypatch)
     _stub_recorder(monkeypatch)
     transcriptions = _stub_transcriber(monkeypatch)
 
@@ -105,6 +115,7 @@ def test_main_accepts_every_mapped_model(monkeypatch, capsys, model):
 def test_main_defaults_to_tiny_model(monkeypatch, capsys):
     """Without STT_MODEL the tiny model is used, as the README documents."""
     _dependencies_present(monkeypatch)
+    _model_present(monkeypatch)
     _stub_recorder(monkeypatch)
     transcriptions = _stub_transcriber(monkeypatch)
 
@@ -117,6 +128,7 @@ def test_main_defaults_to_tiny_model(monkeypatch, capsys):
 def test_main_rejects_short_audio(monkeypatch, capsys):
     """Less than 1000 bytes counts as silence; nothing is transcribed."""
     _dependencies_present(monkeypatch)
+    _model_present(monkeypatch)
     _stub_recorder(monkeypatch, audio_data=b"\0" * 999)
     transcriptions = _stub_transcriber(monkeypatch)
 
@@ -131,6 +143,7 @@ def test_main_rejects_short_audio(monkeypatch, capsys):
 def test_main_sends_audio_from_1000_bytes(monkeypatch, capsys):
     """The size check is exclusive: exactly 1000 bytes are still transcribed."""
     _dependencies_present(monkeypatch)
+    _model_present(monkeypatch)
     _stub_recorder(monkeypatch, audio_data=b"\0" * 1000)
     transcriptions = _stub_transcriber(monkeypatch)
 
@@ -143,6 +156,7 @@ def test_main_sends_audio_from_1000_bytes(monkeypatch, capsys):
 def test_main_reports_audio_error(monkeypatch, capsys):
     """A RuntimeError from the recorder is reported as audio_error."""
     _dependencies_present(monkeypatch)
+    _model_present(monkeypatch)
     _stub_recorder(monkeypatch, error=RuntimeError("No audio input device found"))
 
     out = _main_json(capsys)
@@ -157,6 +171,7 @@ def test_main_reports_audio_error(monkeypatch, capsys):
 def test_main_reports_unexpected_error(monkeypatch, capsys):
     """Any other exception still ends in JSON instead of a traceback."""
     _dependencies_present(monkeypatch)
+    _model_present(monkeypatch)
     _stub_recorder(monkeypatch, error=ValueError("bad sample rate"))
 
     out = _main_json(capsys)
@@ -173,6 +188,7 @@ def test_main_passes_environment(monkeypatch, capsys):
     monkeypatch.setenv("STT_MAX_SECONDS", "5")
     monkeypatch.setenv("STT_SILENCE_THRESHOLD", "1.5")
     _dependencies_present(monkeypatch)
+    _model_present(monkeypatch)
     recordings = _stub_recorder(monkeypatch)
     transcriptions = _stub_transcriber(monkeypatch)
 
@@ -186,6 +202,7 @@ def test_main_passes_environment(monkeypatch, capsys):
 def test_main_prints_result_unchanged(monkeypatch, capsys):
     """Whatever the transcription reports reaches the user unchanged."""
     _dependencies_present(monkeypatch)
+    _model_present(monkeypatch)
     _stub_recorder(monkeypatch)
     failure = {"success": False, "error": "transcription_error", "message": "broken"}
     _stub_transcriber(monkeypatch, result=failure)
