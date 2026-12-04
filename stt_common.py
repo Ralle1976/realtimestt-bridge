@@ -253,3 +253,30 @@ def calculate_rms(data: bytes) -> float:
     usable = data[: sample_count * 2]
     shorts = struct.unpack(f"<{sample_count}h", usable)
     return math.sqrt(sum(s * s for s in shorts) / sample_count)
+
+
+# Packages a local recording needs, with the name to install.
+RECORDING_PACKAGES = (
+    ("faster_whisper", "faster-whisper"),
+    ("numpy", "numpy"),
+    ("sounddevice", "sounddevice"),
+)
+
+
+def missing_recording_packages() -> list:
+    """Return the packages a recording needs but that are not installed.
+
+    The daemon loads them lazily, at the first recording. A daemon that reports
+    itself as ready without them promises a recording it cannot deliver.
+    """
+    import importlib.util
+
+    missing = []
+    for module_name, package in RECORDING_PACKAGES:
+        try:
+            found = importlib.util.find_spec(module_name) is not None
+        except (ImportError, ValueError):
+            found = False
+        if not found:
+            missing.append(package)
+    return missing

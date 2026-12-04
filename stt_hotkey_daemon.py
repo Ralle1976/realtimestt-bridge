@@ -36,6 +36,7 @@ from stt_common import (
     atomic_write_text,
     get_runtime_dir,
     is_process_running,
+    missing_recording_packages,
     read_pid_file,
     safe_terminate_process,
     validate_language,
@@ -95,6 +96,20 @@ def write_status(status: str, extra: dict = None):
         **(extra or {})
     }
     atomic_write_text(STATUS_FILE, json.dumps(data, ensure_ascii=False))
+
+
+def write_startup_status():
+    """Meldet beim Start, ob der Daemon aufnehmen kann.
+
+    Die Pakete laedt der Daemon erst bei der ersten Aufnahme. Ohne diese
+    Pruefung meldete er "ready", obwohl er nichts aufnehmen konnte.
+    """
+    missing = missing_recording_packages()
+    if missing:
+        log(f"ERROR: fehlende Pakete: {', '.join(missing)} (pip install {' '.join(missing)})")
+        write_status("error", {"message": f"Fehlende Pakete: {', '.join(missing)}"})
+        return
+    write_status("ready")
 
 
 def write_event(event_type: str, data: dict = None):
@@ -374,7 +389,7 @@ class STTHotkeyDaemon:
             log("  - Signal: kill -SIGUSR1 <pid> (toggle)")
         log("  - Hotkey: F9 (falls evdev verfuegbar)")
 
-        write_status("ready")
+        write_startup_status()
 
         # File-Watcher Thread
         file_thread = threading.Thread(target=self.file_watcher, daemon=True)
