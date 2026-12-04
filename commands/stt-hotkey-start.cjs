@@ -11,6 +11,7 @@
 const { spawn } = require("node:child_process");
 const path = require("node:path");
 const {
+  finish,
   getRuntimePaths,
   isProcessRunning,
   pythonSpawn,
@@ -66,21 +67,21 @@ async function main() {
   // daemon uses the model selected with /stt-models.
   const modelCheck = validateModelName(payload.model, (process.env.STT_MODEL || "").trim() || null);
   if (!modelCheck.ok) {
-    console.log(JSON.stringify({
+    finish({
       success: false,
       error: "invalid_input",
       message: modelCheck.message
-    }, null, 2));
+    });
     return;
   }
 
   const langCheck = validateLanguage(payload.language !== undefined ? payload.language : (process.env.STT_LANGUAGE || "de"));
   if (!langCheck.ok) {
-    console.log(JSON.stringify({
+    finish({
       success: false,
       error: "invalid_input",
       message: langCheck.message
-    }, null, 2));
+    });
     return;
   }
 
@@ -88,15 +89,16 @@ async function main() {
   const existingPid = isDaemonRunning(paths.pidFile);
   if (existingPid) {
     const status = getStatus(paths.statusFile);
-    console.log(JSON.stringify({
+    finish({
       success: true,
       message: "STT Hotkey Daemon laeuft bereits",
+      already_running: true,
       pid: existingPid,
       status: status.status || "ready",
       runtime_dir: paths.runtimeDir,
       transcript_file: paths.transcriptFile,
       controls: buildControls(paths, existingPid)
-    }, null, 2));
+    });
     return;
   }
 
@@ -167,7 +169,7 @@ async function main() {
   const pid = isDaemonRunning(paths.pidFile);
 
   if (pid) {
-    console.log(JSON.stringify({
+    finish({
       success: true,
       message: "STT Hotkey Daemon gestartet",
       pid: pid,
@@ -176,22 +178,22 @@ async function main() {
       runtime_dir: paths.runtimeDir,
       controls: buildControls(paths, pid),
       transcript_file: paths.transcriptFile
-    }, null, 2));
+    });
   } else {
-    console.log(JSON.stringify({
+    finish({
       success: false,
       error: "daemon_start_failed",
       message: "Daemon konnte nicht gestartet werden",
       stdout: stdout.trim(),
       stderr: stderr.trim()
-    }, null, 2));
+    });
   }
 }
 
 main().catch((err) => {
-  console.log(JSON.stringify({
+  finish({
     success: false,
     error: "unexpected_error",
     message: err.message
-  }, null, 2));
+  });
 });

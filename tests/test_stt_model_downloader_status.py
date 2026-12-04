@@ -174,12 +174,12 @@ def test_status_reflects_cache_and_selection(sandbox, monkeypatch):
         "downloaded": True,
         "selected": True,
         "size_mb": 466,
-        "description": "Bessere Qualitaet",
+        "description": "Bessere Qualitat, langsamer",
         "recommended": False,
     }
     assert status["models"]["tiny"]["selected"] is False
     assert [model for model, info in status["models"].items() if info["recommended"]] == [
-        "distil-de"
+        "tiny"
     ]
 
 
@@ -219,8 +219,8 @@ def test_list_marks_every_model(sandbox, capsys):
     assert "Ausgewaehlt: tiny" in text
     assert " MB frei" in text
     assert all("[-]" in _row(text, model) for model in MODEL_KEYS)
-    assert _row(text, "distil-de").endswith("*"), "recommended model is marked"
-    assert not _row(text, "distil-en").endswith("*")
+    assert _row(text, "tiny").endswith("*"), "recommended model is marked"
+    assert not _row(text, "distil-de").endswith("*")
 
 
 def test_list_marks_active_model(sandbox, monkeypatch, capsys):

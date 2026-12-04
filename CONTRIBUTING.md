@@ -43,6 +43,9 @@ ruff check .
 # Unit, wrapper and regression tests
 pytest -q
 
+# Node wrapper tests (exit codes, validation)
+node --test tests/commands.test.cjs
+
 # Repository hygiene gate (zero-leak check)
 python scripts/check_public_hygiene.py
 ```
@@ -50,7 +53,7 @@ python scripts/check_public_hygiene.py
 The tests run inside a sandbox: HOME and the model cache point to a temporary
 directory, network access is blocked and the Node wrappers call a fake
 `python3`. Nothing touches `~/.claude`, `~/.cache/huggingface` or the daemon
-files in `/tmp`.
+files in the temp runtime directory.
 
 Verify the affected commands by hand after changes:
 
@@ -62,6 +65,19 @@ Verify the affected commands by hand after changes:
 /stt-arm { "language": "de" }
 /stt-disarm {}
 ```
+
+## Conventions
+
+- **Exit codes:** every command answers JSON on stdout and leaves with 0 if
+  and only if `success` is true. Stopping a service that is not running is a
+  success; starting one that already runs is not. Tests check the table.
+- **Commands:** a slash command is a flat `commands/<name>.md` file; it runs
+  the wrapper `commands/<name>.cjs`. The manifest registers the directory.
+- **Models:** the numbers a user sees live in `stt_model_catalog.py`. The
+  Node table and the plugin manifest must match it; `tests/test_model_catalog.py`
+  fails when they drift. Speed values are CPU measurements, marked as
+  estimates where no measurement exists.
+- **Size:** a file that reaches 500 lines is split before it grows further.
 
 ## Code Style
 

@@ -67,11 +67,13 @@ def _log(sandbox):
 
 
 def test_missing_realtimestt_is_logged(monkeypatch, sandbox, capsys):
-    """Without RealtimeSTT the daemon logs the problem and starts nothing."""
+    """Without RealtimeSTT the daemon logs the problem and exits non-zero."""
     monkeypatch.setitem(sys.modules, "RealtimeSTT", None)
 
-    stt_daemon.main()
+    with pytest.raises(SystemExit) as excinfo:
+        stt_daemon.main()
 
+    assert excinfo.value.code == 1
     assert "Failed to import RealtimeSTT" in _log(sandbox)
     assert not (sandbox.root / "stt_triggers.jsonl").exists()
     assert capsys.readouterr().out == ""

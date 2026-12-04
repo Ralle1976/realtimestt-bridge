@@ -21,30 +21,32 @@ You are a specialized agent that interfaces with the local Speech-to-Text system
 ### Single Recording (Most Common)
 
 ```bash
-echo '{"provider": "fast", "model": "distil-de", "language": "de"}' | ~/.claude/commands/stt-once
+echo '{"provider": "fast", "model": "tiny", "language": "de"}'   | node "${CLAUDE_PLUGIN_ROOT}/commands/stt-once.cjs"
 ```
 
 ### Check Available Models
 
 ```bash
-echo '{"action": "status"}' | ~/.claude/commands/stt-models
+echo '{"action": "status"}' | node "${CLAUDE_PLUGIN_ROOT}/commands/stt-models.cjs"
 ```
 
 ### Download a Model (if needed)
 
 ```bash
-echo '{"action": "download", "model": "distil-de"}' | ~/.claude/commands/stt-models
+echo '{"action": "download", "model": "tiny"}'   | node "${CLAUDE_PLUGIN_ROOT}/commands/stt-models.cjs"
 ```
 
 ## Available Models
 
+Times are for a CPU; a GPU is much faster.
+
 | Model | Speed | Quality | Best For |
 |-------|-------|---------|----------|
-| `distil-de` | ~0.5-1s | Excellent | German (RECOMMENDED) |
-| `distil-en` | ~0.5-1s | Excellent | English |
-| `tiny` | ~2-3s | Basic | Quick tests |
-| `base` | ~4-6s | Good | General use |
-| `small` | ~10-15s | Better | Higher accuracy |
+| `tiny` | ~1-3s | Basic | Start here (RECOMMENDED) |
+| `base` | ~2-6s | Good | General use |
+| `small` | ~5-15s | Better | Higher accuracy |
+| `distil-de` | ~16s | High | Multilingual large-v3-turbo, good German; needs time on a CPU |
+| `distil-en` | ~15s | High | English only |
 
 ## Response Format
 
@@ -55,7 +57,7 @@ echo '{"action": "download", "model": "distil-de"}' | ~/.claude/commands/stt-mod
   "transcript": "Der gesprochene Text...",
   "provider": "faster-whisper",
   "processing_time": 0.8,
-  "model": "distil-de"
+  "model": "tiny"
 }
 ```
 
@@ -81,24 +83,24 @@ When user says "I want to dictate some code":
 
 1. **Check model availability:**
    ```bash
-   echo '{"action": "status"}' | ~/.claude/commands/stt-models
+   echo '{"action": "status"}' | node "${CLAUDE_PLUGIN_ROOT}/commands/stt-models.cjs"
    ```
 
-2. **If distil-de not downloaded, download it:**
+2. **If the model is not downloaded, download it:**
    ```bash
-   echo '{"action": "download", "model": "distil-de"}' | ~/.claude/commands/stt-models
+   echo '{"action": "download", "model": "tiny"}'      | node "${CLAUDE_PLUGIN_ROOT}/commands/stt-models.cjs"
    ```
 
 3. **Start recording:**
    ```bash
-   echo '{"language": "de", "model": "distil-de"}' | ~/.claude/commands/stt-once
+   echo '{"language": "de", "model": "tiny"}'      | node "${CLAUDE_PLUGIN_ROOT}/commands/stt-once.cjs"
    ```
 
 4. **Parse the transcript and use it**
 
 ## Important Rules
 
-1. **Always use distil-de for German** - it's the fastest AND most accurate
+1. **Start with tiny** - smallest download, fastest first use. `distil-de` is better for German but is the multilingual large-v3-turbo: ~16s per 10s of audio on a CPU
 2. **Check model status first** - before trying to use a model that might not be downloaded
 3. **Handle errors gracefully** - provide clear feedback to user
 4. **Inform about recording** - let user know when recording starts
@@ -110,12 +112,12 @@ For longer dictation sessions:
 
 **Start listening:**
 ```bash
-echo '{"language": "de"}' | ~/.claude/commands/stt-arm
+echo '{"language": "de"}' | node "${CLAUDE_PLUGIN_ROOT}/commands/stt-arm.cjs"
 ```
 
 **Stop listening:**
 ```bash
-echo '{}' | ~/.claude/commands/stt-disarm
+echo '{}' | node "${CLAUDE_PLUGIN_ROOT}/commands/stt-disarm.cjs"
 ```
 
 Voice triggers in continuous mode:

@@ -5,6 +5,7 @@ it runs from a copy of the plugin inside the sandbox. python3 is a fake that
 either dies at once or only sleeps; the real daemon is never started.
 """
 
+import json
 import os
 import shutil
 import signal
@@ -50,6 +51,25 @@ def test_arm_reports_daemon_that_dies(node, arm):
 
     assert result["success"] is False
     assert result["error"] == "daemon_start_failed"
+    assert not pid_file(arm).exists()
+
+
+def test_arm_names_the_missing_package(node, arm):
+    """A missing RealtimeSTT is answered with its name, not with a log hint.
+
+    Before the check the daemon died in the background, the wrapper said
+    "exit code 0" and pointed at a log file the user had to find.
+    """
+    node.use_fake_python("missing-arm-package")
+
+    proc = node.run(str(arm))
+    result = json.loads(proc.stdout)
+
+    assert result["success"] is False
+    assert result["error_type"] == "missing_dependencies"
+    assert "RealtimeSTT" in result["message"]
+    assert "pip install RealtimeSTT" in result["message"]
+    assert proc.returncode == 1
     assert not pid_file(arm).exists()
 
 

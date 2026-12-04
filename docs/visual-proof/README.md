@@ -1,5 +1,10 @@
 # Visual proof: a fresh install on Windows
 
+> **Wave 2 (2026-12-04):** the open points of this audit are closed and
+> re-measured in [wave2/](wave2/README.md). This file documents Wave 1 at commit
+> `ffd328c`; its pages are historical evidence, not the current state.
+
+
 **Verdict: not ready to publish.** With the changes on this branch, the script behind `/stt-once`
 (`commands/stt-once.cjs`, started with its JSON on standard input) transcribes with the default
 `fast` provider. Before them, it failed on every call. Six of twelve checks fail and a seventh is a

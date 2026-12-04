@@ -59,19 +59,43 @@ def _repo_source_files(root: Path = REPO_ROOT):
 
 
 def test_plugin_json_valid_and_complete():
+    """The manifest uses the documented component format.
+
+    The host documents `commands` as a path, an array of paths, or a name map
+    of flat `.md` files (or directories of them), and `agents` as a path or an
+    array of paths to `.md` files. The manifest used to offer arrays of objects
+    with `input_schema`, a shape the host does not document: a plugin install
+    then carried no commands at all.
+    """
     plugin_file = REPO_ROOT / ".claude-plugin" / "plugin.json"
     data = json.loads(plugin_file.read_text(encoding="utf-8"))
 
     assert data["name"] == "realtimestt-bridge"
-    assert isinstance(data["commands"], list) and len(data["commands"]) >= 4
-    command_names = {cmd["name"] for cmd in data["commands"]}
-    assert {"stt-once", "stt-models", "stt-arm", "stt-disarm"}.issubset(command_names)
 
-    for cmd_name in command_names:
-        assert (REPO_ROOT / "commands" / f"{cmd_name}.cjs").is_file()
+    commands = data["commands"]
+    assert isinstance(commands, list) and commands, "commands must be a non-empty array"
+    for entry in commands:
+        assert isinstance(entry, str), "commands entries must be paths"
+        assert entry.startswith("./"), f"{entry} must start with ./"
+        target = REPO_ROOT / entry
+        assert target.exists(), f"{entry} does not exist"
 
-    for agent in data.get("agents", []):
-        assert (REPO_ROOT / agent["path"]).is_file()
+    commands_dir = REPO_ROOT / "commands"
+    md_commands = sorted(path.stem for path in commands_dir.glob("*.md"))
+    cjs_wrappers = sorted(path.stem for path in commands_dir.glob("*.cjs"))
+    assert md_commands, "no .md command files: the plugin would register nothing"
+    # Every slash command is a .md file that runs the wrapper of the same name.
+    assert set(md_commands) <= set(cjs_wrappers)
+
+    agents = data["agents"]
+    assert isinstance(agents, list) and agents, "agents must be a non-empty array"
+    for entry in agents:
+        assert isinstance(entry, str), "agents entries must be paths"
+        assert entry.startswith("./") and entry.endswith(".md"), entry
+        assert (REPO_ROOT / entry).is_file(), f"{entry} does not exist"
+
+    # The undocumented object form is what broke the registration.
+    assert "input_schema" not in json.dumps(data)
 
 
 def test_no_hardcoded_user_paths_or_secrets():

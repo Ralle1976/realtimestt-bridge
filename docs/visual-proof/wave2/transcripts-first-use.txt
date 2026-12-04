@@ -1,0 +1,26 @@
+# Wave 2 first use: model download through the wrapper, 2026-12-04
+#
+# Empty model cache, one call. The download is the product's code path
+# (stt-models.cjs -> stt_models.py -> faster-whisper); the time is measured
+# with the shell's `time`. Paths are replaced (<plugin>, <proof>).
+
+# stt-models download tiny (real download through the wrapper)
+$ echo '{"action":"download","model":"tiny"}' | node commands/stt-models.cjs
+
+Downloading model 'tiny' (75 MB)...
+This may take a few minutes depending on your connection.
+
+[stderr] huggingface_hub: this Windows profile cannot create cache symlinks (warning shortened)
+  warnings.warn(message)
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+[stderr] huggingface_hub: this Windows profile cannot create cache symlinks (warning shortened)
+  warnings.warn(message)
+Download complete!
+{
+  "success": true,
+  "message": "Model 'tiny' downloaded successfully."
+}
+real	0m26.306s
+user	0m0.046s
+sys	0m0.186s
+exit=0

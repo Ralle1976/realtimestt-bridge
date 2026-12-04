@@ -39,6 +39,17 @@ def test_provider_routing(node, provider, script):
     assert node.calls[0]["argv"] == [str(REPO_ROOT / script)]
 
 
+def _settings(node):
+    """The STT_* settings that reached the script, without the runtime path.
+
+    STT_RUNTIME_DIR is always present since the wrappers are isolated per
+    test run; it is a location, not a setting of the transcription.
+    """
+    settings = dict(node.calls[0]["stt_env"])
+    settings.pop("STT_RUNTIME_DIR", None)
+    return settings
+
+
 def test_settings_reach_the_script(node):
     node.use_fake_python()
 
@@ -51,7 +62,7 @@ def test_settings_reach_the_script(node):
     }
     node.run_json("stt-once.cjs", settings)
 
-    assert node.calls[0]["stt_env"] == {
+    assert _settings(node) == {
         "STT_LANGUAGE": "en",
         "STT_MAX_SECONDS": "30",
         "STT_SILENCE_THRESHOLD": "1.5",
@@ -65,7 +76,7 @@ def test_defaults_reach_the_script(node):
 
     node.run_json("stt-once.cjs")
 
-    assert node.calls[0]["stt_env"] == {
+    assert _settings(node) == {
         "STT_LANGUAGE": "",
         "STT_MAX_SECONDS": "60",
         # The default is the number 2, so the wrapper sends "2"; the Python

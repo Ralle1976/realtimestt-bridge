@@ -41,6 +41,7 @@ from stt_common import (
     safe_terminate_process,
     validate_language,
 )
+from stt_hotkey_recorder import HotkeyRecorder
 from stt_model_cache import check_model_downloaded, resolve_model
 
 # Private per-user runtime directory (cross-platform, prevents /tmp symlink attacks)
@@ -137,148 +138,27 @@ def write_event(event_type: str, data: dict = None):
 
 
 
-class STTHotkeyDaemon:
+class STTHotkeyDaemon(HotkeyRecorder):
     def __init__(self):
-        self.recording = False
+        super().__init__(MODEL, MODEL_MAPPING, LANGUAGE, SAMPLE_RATE)
         self.running = True
-        self.audio_frames = []
-        self.model = None
-        self.stream = None
-        self._lock = threading.Lock()
         self._signal_queue = queue.SimpleQueue()
 
-    def load_model(self):
-        """Laedt faster-whisper Modell (lazy)"""
-        if self.model is not None:
-            return True
+    # Hooks the recorder calls. The process, the files and the threads stay
+    # in this class; the audio engine does not need to know about them.
+    def _log(self, msg):
+        log(msg)
 
-        try:
-            from faster_whisper import WhisperModel
-            log(f"Lade Modell: {MODEL}...")
-            write_status("loading_model")
+    def _status(self, status, extra=None):
+        write_status(status, extra)
 
-            # Bestimme gueltige HuggingFace/faster-whisper Modell-ID
-            model_name = MODEL_MAPPING.get(MODEL, MODEL)
+    def _event(self, event_type, data=None):
+        write_event(event_type, data)
 
-            self.model = WhisperModel(
-                model_name,
-                device="cpu",
-                compute_type="int8"
-            )
-            log(f"Modell geladen: {MODEL} ({model_name})")
-            return True
-        except ImportError:
-            log("ERROR: faster-whisper nicht installiert. pip install faster-whisper")
-            return False
-        except Exception as e:
-            log(f"ERROR beim Laden des Modells: {e}")
-            return False
-
-    def start_recording(self):
-        """Startet Audio-Aufnahme"""
-        with self._lock:
-            if self.recording:
-                log("Bereits am Aufnehmen")
-                return
-
-            if not self.load_model():
-                write_status("error", {"message": "Modell konnte nicht geladen werden"})
-                return
-
-            try:
-                import numpy as np  # noqa: F401 -- availability probe
-                import sounddevice as sd
-
-                self.recording = True
-                self.audio_frames = []
-                write_status("recording")
-                write_event("recording_start")
-                log("Aufnahme gestartet")
-
-                def audio_callback(indata, frames, time_info, status):
-                    if self.recording:
-                        self.audio_frames.append(indata.copy())
-
-                self.stream = sd.InputStream(
-                    samplerate=SAMPLE_RATE,
-                    channels=1,
-                    dtype='float32',
-                    callback=audio_callback
-                )
-                self.stream.start()
-
-            except ImportError:
-                log("ERROR: sounddevice nicht installiert. pip install sounddevice")
-                self.recording = False
-                write_status("error", {"message": "sounddevice nicht installiert"})
-            except Exception as e:
-                log(f"ERROR beim Starten der Aufnahme: {e}")
-                self.recording = False
-                write_status("error", {"message": str(e)})
-
-    def stop_recording(self):
-        """Stoppt Aufnahme und transkribiert"""
-        with self._lock:
-            if not self.recording:
-                log("Keine aktive Aufnahme")
-                return
-
-            self.recording = False
-
-            if self.stream:
-                self.stream.stop()
-                self.stream.close()
-                self.stream = None
-
-            write_status("processing")
-            log("Aufnahme gestoppt, verarbeite...")
-
-            if not self.audio_frames:
-                log("Keine Audio-Daten aufgenommen")
-                write_status("ready")
-                return
-
-            try:
-                import numpy as np
-
-                # Audio zusammenfuegen
-                audio = np.concatenate(self.audio_frames, axis=0).flatten()
-                duration = len(audio) / SAMPLE_RATE
-                log(f"Audio-Laenge: {duration:.1f}s")
-
-                # Transkribieren
-                segments, info = self.model.transcribe(
-                    audio,
-                    language=LANGUAGE,
-                    beam_size=5,
-                    vad_filter=True
-                )
-
-                transcript = " ".join(
-                    seg.text.strip() for seg in segments if seg.text and seg.text.strip()
-                ).strip()
-
-                if transcript:
-                    log(f"Transkript: {transcript}")
-                    atomic_write_text(TRANSCRIPT_FILE, transcript)
-                    write_event("transcript", {"text": transcript, "duration": duration})
-                    write_status("ready", {"last_transcript": transcript})
-                else:
-                    log("Kein Text erkannt")
-                    write_status("ready", {"last_transcript": "(keine Sprache erkannt)"})
-
-            except Exception as e:
-                log(f"ERROR bei Transkription: {e}")
-                write_status("error", {"message": str(e)})
-            finally:
-                self.audio_frames = []
-
-    def toggle_recording(self):
-        """Toggle zwischen Start und Stop"""
-        if self.recording:
-            self.stop_recording()
-        else:
-            self.start_recording()
+    def _store_transcript(self, transcript, duration):
+        atomic_write_text(TRANSCRIPT_FILE, transcript)
+        write_event("transcript", {"text": transcript, "duration": duration})
+        write_status("ready", {"last_transcript": transcript})
 
     def handle_signal_toggle(self, signum, frame):
         """SIGUSR1 - Toggle Recording (async-safe queue, avoids lock deadlock)"""

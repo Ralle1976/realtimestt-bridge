@@ -1,11 +1,14 @@
 """
-STT model catalog and local model cache.
+STT model cache.
 
 Shared by the model management scripts: the catalog of selectable
 Whisper models with their HuggingFace IDs, the resolution of a model to
 its cache directory, the download state and the removal of broken downloads.
 It also holds the selection: which model /stt-models selected, so that the
 transcribing scripts use the same answer the manager writes.
+
+The catalog itself lives in stt_model_catalog.py; this module only resolves
+model keys to cache paths and keeps the selection file.
 """
 
 import os
@@ -14,56 +17,7 @@ from pathlib import Path
 from typing import Optional
 
 from stt_common import get_hf_cache_dir, is_path_within
-
-# Modell-Definitionen mit korrekten HuggingFace IDs
-MODELS = {
-    "tiny": {
-        "hf_id": "tiny",
-        "size_mb": 75,
-        "description": "Schnellstes, Basis-Qualitaet"
-    },
-    "base": {
-        "hf_id": "base",
-        "size_mb": 142,
-        "description": "Gute Balance"
-    },
-    "small": {
-        "hf_id": "small",
-        "size_mb": 466,
-        "description": "Bessere Qualitaet"
-    },
-    "medium": {
-        "hf_id": "medium",
-        "size_mb": 1500,
-        "description": "Hohe Qualitaet"
-    },
-    "large-v3": {
-        "hf_id": "large-v3",
-        "size_mb": 3100,
-        "description": "Beste Qualitaet (langsam auf CPU)"
-    },
-    "distil-de": {
-        "hf_id": "large-v3-turbo",
-        "size_mb": 1600,
-        "description": "EMPFOHLEN fuer Deutsch! Turbo-optimiert",
-        "recommended": True
-    },
-    "distil-en": {
-        "hf_id": "distil-large-v3",
-        "size_mb": 1500,
-        "description": "Beste Wahl fuer Englisch"
-    },
-    "distil-large": {
-        "hf_id": "distil-large-v3",
-        "size_mb": 1500,
-        "description": "Nur Englisch (gleicher Download wie distil-en)"
-    },
-    "turbo": {
-        "hf_id": "large-v3-turbo",
-        "size_mb": 1600,
-        "description": "Alias fuer distil-de"
-    }
-}
+from stt_model_catalog import MODELS
 
 HF_CACHE_DIR = get_hf_cache_dir()
 

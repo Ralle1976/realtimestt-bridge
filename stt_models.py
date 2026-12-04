@@ -8,8 +8,8 @@ Usage:
   python3 stt_models.py                    # Prints the model list
   python3 stt_models.py '{"action": "list"}'
   python3 stt_models.py '{"action": "status"}'
-  python3 stt_models.py '{"action": "download", "model": "distil-de"}'
-  python3 stt_models.py '{"action": "select", "model": "distil-de"}'
+  python3 stt_models.py '{"action": "download", "model": "tiny"}'
+  python3 stt_models.py '{"action": "select", "model": "tiny"}'
   python3 stt_models.py '{"action": "remove", "model": "tiny"}'
 
 Models are stored in: ~/.cache/huggingface/hub/
@@ -23,71 +23,12 @@ import sys
 from pathlib import Path
 
 from stt_common import atomic_write_text, get_hf_cache_dir, is_path_within
+from stt_model_catalog import DEFAULT_MODEL
+from stt_model_catalog import MODELS as CATALOG
 
-# Model definitions with metadata
-MODELS = {
-    "tiny": {
-        "hf_id": "Systran/faster-whisper-tiny",
-        "size": "75 MB",
-        "speed": "~2-3s",
-        "quality": "Basic",
-        "description": "Schnellstes Modell, Basis-Qualitat"
-    },
-    "base": {
-        "hf_id": "Systran/faster-whisper-base",
-        "size": "142 MB",
-        "speed": "~4-6s",
-        "quality": "Good",
-        "description": "Gute Balance aus Geschwindigkeit und Qualitat"
-    },
-    "small": {
-        "hf_id": "Systran/faster-whisper-small",
-        "size": "466 MB",
-        "speed": "~10-15s",
-        "quality": "Better",
-        "description": "Bessere Qualitat, langsamer"
-    },
-    "medium": {
-        "hf_id": "Systran/faster-whisper-medium",
-        "size": "1.5 GB",
-        "speed": "~20-30s",
-        "quality": "High",
-        "description": "Hohe Qualitat, fur langere Texte"
-    },
-    "large-v3": {
-        "hf_id": "Systran/faster-whisper-large-v3",
-        "size": "3.1 GB",
-        "speed": "~40-60s",
-        "quality": "Best",
-        "description": "Beste Qualitat (langsam auf CPU)"
-    },
-    "distil-de": {
-        # The same CTranslate2 repository stt_fast_local.py and the downloader use;
-        # the transformers-only repos have no model.bin for faster-whisper
-        "hf_id": "mobiuslabsgmbh/faster-whisper-large-v3-turbo",
-        "size": "1.6 GB",
-        "speed": "~0.5-1s",
-        "quality": "Excellent",
-        "description": "BESTE WAHL fur Deutsch! 6x schneller als large",
-        "recommended": True,
-        "language": "de"
-    },
-    "distil-en": {
-        "hf_id": "Systran/faster-distil-whisper-large-v3",
-        "size": "1.5 GB",
-        "speed": "~0.5-1s",
-        "quality": "Excellent",
-        "description": "Beste Wahl fur Englisch",
-        "language": "en"
-    },
-    "distil-large": {
-        "hf_id": "Systran/faster-distil-whisper-large-v3",
-        "size": "1.5 GB",
-        "speed": "~0.5-1s",
-        "quality": "Excellent",
-        "description": "Nur Englisch (gleicher Download wie distil-en)"
-    }
-}
+# The manager downloads by repository; `hf_id` keeps its historical meaning
+# here (the full HuggingFace id), while the cache helpers use the short name.
+MODELS = {name: {**info, "hf_id": info["repo"]} for name, info in CATALOG.items()}
 
 # Config directory for selected model
 CONFIG_DIR = Path(os.getenv("STT_CONFIG_DIR") or (Path.home() / ".config" / "claude-stt"))
@@ -111,7 +52,7 @@ def get_selected_model() -> str:
                 return selected
     except OSError:
         pass
-    return "tiny"  # Default
+    return DEFAULT_MODEL
 
 
 def set_selected_model(model: str) -> bool:
@@ -312,10 +253,10 @@ def format_model_list() -> str:
     lines = []
     lines.append("=" * 70)
     lines.append("STT-MODELLE - Speech-to-Text Model Manager")
-    lines.append("=" * 70)
+    lines.append("=" * 88)
     lines.append("")
-    lines.append(f"{'Modell':<12} {'Status':<12} {'Grosse':<10} {'Speed':<12} {'Beschreibung'}")
-    lines.append("-" * 70)
+    lines.append(f"{'Modell':<12} {'Status':<12} {'Grosse':<10} {'Speed':<14} {'Beschreibung'}")
+    lines.append("-" * 88)
 
     for model_name, info in status.items():
         # Status indicator
@@ -335,10 +276,10 @@ def format_model_list() -> str:
         desc = description[:30] + "..." if len(description) > 30 else description
 
         lines.append(
-            f"{name_str:<12} {status_str:<12} {info['size']:<10} {info['speed']:<12} {desc}"
+            f"{name_str:<12} {status_str:<12} {info['size']:<10} {info['speed']:<14} {desc}"
         )
 
-    lines.append("-" * 70)
+    lines.append("-" * 88)
     lines.append("")
     lines.append("Legende: [AKTIV] = Ausgewahlt, [OK] = Heruntergeladen, [-] = Nicht installiert")
     lines.append("         * = Empfohlen")
@@ -349,8 +290,8 @@ def format_model_list() -> str:
     lines.append('  Entfernen: {"action": "remove", "model": "<name>"}')
     lines.append('  Status:    {"action": "status"}')
     lines.append("")
-    lines.append("Empfehlung fur Deutsch: distil-de (schnell & genau)")
-    lines.append("=" * 70)
+    lines.append("Empfehlung: tiny (kleinster Download, schnellster Start)")
+    lines.append("=" * 88)
 
     return "\n".join(lines)
 

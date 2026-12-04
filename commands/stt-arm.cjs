@@ -1,10 +1,11 @@
 #!/usr/bin/env node
 
-const { spawn } = require("node:child_process");
+const { execFileSync, spawn } = require("node:child_process");
 const { join } = require("node:path");
 const { existsSync, unlinkSync } = require("node:fs");
 const {
   atomicWriteFile,
+  finish,
   isProcessRunning,
   isSymlink,
   pythonSpawn,
@@ -16,6 +17,41 @@ const {
 
 // Time the daemon gets to fail, e.g. when RealtimeSTT is not installed
 const STARTUP_GRACE_MS = 1500;
+
+/**
+ * Ask the daemon which package it needs before starting it.
+ *
+ * Without this the daemon failed silently in the background and the caller
+ * answered "see stt_daemon.log"; the user never learned that RealtimeSTT is
+ * the missing piece. The check exits 1 when a package is missing, so its
+ * JSON has to be read from the error as well.
+ */
+function checkDaemonPackages(pythonCmd, pluginRoot) {
+  const { command, args, options } = pythonSpawn(pythonCmd, ["stt_daemon.py", "--check"]);
+  let stdout;
+  try {
+    stdout = execFileSync(command, args, {
+      ...options,
+      cwd: pluginRoot,
+      timeout: 15000,
+      encoding: "utf8"
+    });
+  } catch (err) {
+    if (!err.stdout) {
+      // The interpreter itself could not run: the spawn below reports that
+      // with its own, more precise error. Only an explicit "not ready"
+      // answer blocks the start.
+      return { ready: true };
+    }
+    stdout = err.stdout;
+  }
+  try {
+    const result = JSON.parse(stdout);
+    return result && result.ready === false ? result : { ready: true };
+  } catch {
+    return { ready: true };
+  }
+}
 
 async function main() {
   const input = await readStdinJson({ strict: true });
@@ -58,12 +94,12 @@ async function main() {
   if (existsSync(pidFile)) {
     const existingPid = readPidFile(pidFile);
     if (existingPid !== null && isProcessRunning(existingPid)) {
-      const resp = {
+      finish({
         success: false,
+        error: "already_armed",
         message: "STT daemon already armed (pid file exists). Use /stt-disarm first if stuck.",
         pid: existingPid
-      };
-      process.stdout.write(JSON.stringify(resp, null, 2));
+      });
       return;
     }
     // Stale or corrupt PID file: the daemon is gone, so the leftover is removed
@@ -84,6 +120,19 @@ async function main() {
   };
 
   const pythonCmd = resolvePythonCommand();
+
+  const check = checkDaemonPackages(pythonCmd, pluginRoot);
+  if (!check.ready) {
+    finish({
+      success: false,
+      error: "missing_dependencies",
+      error_type: "missing_dependencies",
+      message: check.message || "The STT daemon cannot start; a package is missing.",
+      missing: check.missing || []
+    });
+    return;
+  }
+
   const {
     command: spawnCommand,
     args: spawnArgs,
@@ -143,13 +192,12 @@ async function main() {
 
   atomicWriteFile(pidFile, String(child.pid));
 
-  const resp = {
+  finish({
     success: true,
     message: "RealtimeSTT daemon armed.",
     pid: child.pid,
     trigger_prefix: env.STT_TRIGGER_PREFIX
-  };
-  process.stdout.write(JSON.stringify(resp, null, 2));
+  });
 }
 
 main().catch((err) => {

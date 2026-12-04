@@ -147,20 +147,23 @@ test("commands/stt-models.cjs & stt.cjs: isolated lifecycle, corrupt fallback, p
       stdin: JSON.stringify({ action: "select", model: proto }),
       env
     });
-    assert.equal(sel.status, 0);
+    assert.equal(sel.status, 1);
+    assert.equal(JSON.parse(sel.stdout).success, false);
     assert.equal(JSON.parse(sel.stdout).error, "invalid_model");
 
     const rem = runCommand("stt-models.cjs", {
       stdin: JSON.stringify({ action: "remove", model: proto }),
       env
     });
-    assert.equal(rem.status, 0);
+    assert.equal(rem.status, 1);
+    assert.equal(JSON.parse(rem.stdout).success, false);
     assert.equal(JSON.parse(rem.stdout).error, "invalid_model");
   }
 
   // Non-string action handled cleanly
   const badAct = runCommand("stt-models.cjs", { stdin: JSON.stringify({ action: 123 }), env });
-  assert.equal(badAct.status, 0);
+  assert.equal(badAct.status, 1);
+  assert.equal(JSON.parse(badAct.stdout).success, false);
   assert.equal(JSON.parse(badAct.stdout).error, "invalid_action");
 
   // Fake downloaded distil-de model. A cache directory only counts as
@@ -286,10 +289,11 @@ test("commands/stt-arm.cjs & stt-disarm.cjs: PID safety, validation, and missing
   assert.equal(armBadLang.status, 1);
   assert.equal(JSON.parse(armBadLang.stdout).error_type, "invalid_input");
 
-  // Already armed live PID detected
+  // Already armed live PID detected: the request was refused, so the exit
+  // code says failure like the success field does.
   fs.writeFileSync(pidFile, String(process.pid), "utf8");
   const armBusy = runCommand("stt-arm.cjs", { stdin: "{}", env });
-  assert.equal(armBusy.status, 0);
+  assert.equal(armBusy.status, 1);
   assert.equal(JSON.parse(armBusy.stdout).success, false);
 
   // Disarm with dangerous "-1" PID does NOT signal -1 and cleans up file
@@ -302,8 +306,59 @@ test("commands/stt-arm.cjs & stt-disarm.cjs: PID safety, validation, and missing
   assert.equal(parsed.signaled, false);
   assert.equal(fs.existsSync(pidFile), false);
 
-  // Disarm when no PID file exists
+  // Disarm when no PID file exists: the wanted state already holds, so this is
+  // success, the same answer /stt-hotkey-stop gives.
   const disarmEmpty = runCommand("stt-disarm.cjs", { stdin: "", env });
   assert.equal(disarmEmpty.status, 0);
-  assert.equal(JSON.parse(disarmEmpty.stdout).success, false);
+  assert.equal(JSON.parse(disarmEmpty.stdout).success, true);
+});
+
+test("commands/stt-hotkey-status.cjs: reports the reason from the status file", (t) => {
+  const runtime = makeTempDir("stt-status-");
+  t.after(() => fs.rmSync(runtime, { recursive: true, force: true }));
+  // A live PID makes the wrapper read the status file.
+  fs.writeFileSync(path.join(runtime, "stt_daemon.pid"), String(process.pid));
+  fs.writeFileSync(
+    path.join(runtime, "stt_status"),
+    JSON.stringify({ status: "error", message: "Fehlende Pakete: sounddevice" })
+  );
+
+  const run = runCommand("stt-hotkey-status.cjs", {
+    stdin: "{}",
+    env: { STT_RUNTIME_DIR: runtime }
+  });
+  const result = JSON.parse(run.stdout);
+
+  assert.equal(result.status, "error");
+  assert.equal(result.message, "Fehlende Pakete: sounddevice");
+  assert.equal(run.status, 0);
+});
+
+test("commands: the exit code agrees with the success field", () => {
+  const cases = [
+    ["stt-once.cjs", { stdin: "{not json", assert: (r) => r.success === false }],
+    ["stt-once.cjs", { stdin: JSON.stringify({ provider: "nope" }), assert: (r) => r.success === false }],
+    ["stt-models.cjs", { stdin: JSON.stringify({ action: "nope" }), assert: (r) => r.success === false }],
+    ["stt-models.cjs", { stdin: JSON.stringify({ action: "download" }), assert: (r) => r.success === false }],
+    ["stt-record.cjs", { stdin: JSON.stringify({ action: "nope" }), assert: (r) => r.success === false }],
+    ["stt-hotkey-start.cjs", { stdin: JSON.stringify({ language: "bad;lang" }), assert: (r) => r.success === false }],
+    ["stt-hotkey-status.cjs", { stdin: "{}", assert: (r) => r.success === true }],
+    ["stt-hotkey-stop.cjs", { stdin: "{}", assert: (r) => r.success === true }],
+    ["stt-disarm.cjs", { stdin: "{}", assert: (r) => r.success === true }]
+  ];
+
+  // `list` prints a table, not JSON: it still has to leave with 0.
+  const list = runCommand("stt-models.cjs", {
+    stdin: JSON.stringify({ action: "list" }),
+    env: { STT_CONFIG_DIR: makeTempDir(), HF_HUB_CACHE: makeTempDir() }
+  });
+  assert.equal(list.status, 0, list.stdout);
+
+  for (const [script, { stdin, assert: check }] of cases) {
+    const run = runCommand(script, { stdin, env: { STT_RUNTIME_DIR: makeTempDir() } });
+    const result = JSON.parse(run.stdout);
+    assert.equal(check(result), true, `${script} result: ${run.stdout}`);
+    const expected = result.success === false ? 1 : 0;
+    assert.equal(run.status, expected, `${script}: exit ${run.status} with success ${result.success}`);
+  }
 });

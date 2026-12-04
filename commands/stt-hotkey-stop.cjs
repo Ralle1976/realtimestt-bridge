@@ -6,6 +6,7 @@
 
 const fs = require("node:fs");
 const {
+  finish,
   getRuntimePaths,
   isProcessRunning,
   isSymlink,
@@ -39,10 +40,10 @@ async function main() {
 
   if (!pid) {
     cleanupPidFile(paths.pidFile);
-    console.log(JSON.stringify({
+    finish({
       success: true,
       message: "STT Hotkey Daemon laeuft nicht"
-    }, null, 2));
+    });
     return;
   }
 
@@ -71,24 +72,24 @@ async function main() {
 
     cleanupPidFile(paths.pidFile);
 
-    console.log(JSON.stringify({
+    finish({
       success: true,
       message: `STT Hotkey Daemon gestoppt (PID: ${pid})`
-    }, null, 2));
+    });
   } catch (err) {
-    console.log(JSON.stringify({
+    finish({
       success: false,
       error: "stop_failed",
       message: `Fehler beim Stoppen: ${err.message}`,
       pid: pid
-    }, null, 2));
+    });
   }
 }
 
 main().catch((err) => {
-  console.log(JSON.stringify({
+  finish({
     success: false,
     error: "unexpected_error",
     message: err.message
-  }, null, 2));
+  });
 });

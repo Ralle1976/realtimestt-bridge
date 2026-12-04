@@ -1,0 +1,32 @@
+# Gate capture 2026-12-04, same checkout, before the commit.
+# Local paths are replaced (<pytest-tmp>).
+
+# Versions
+$ python -V: Python 3.12.13
+$ node -v: v26.13.1
+$ faster-whisper: 1.2.1 / ctranslate2 4.9.1 / av 19.0.2
+$ CPU: AMD Ryzen 5 5500U with Radeon Graphics         
+
+### ruff
+$ python -m ruff check .
+All checks passed!
+exit=0
+
+### pytest
+$ python -m pytest -q
+........................................................................ [ 93%]
+.......................................                                  [100%]
+=========================== short test summary info ===========================
+SKIPPED [1] tests\test_check_public_hygiene.py:258: symlinks are not available here: [WinError 1314] Dem Client fehlt ein erforderliches Recht: '<pytest-tmp>' -> '<pytest-tmp>'
+SKIPPED [1] tests\test_selected_model.py:107: symlinks are not available here
+613 passed, 2 skipped in 101.30s (0:01:41)
+
+### node --test
+$ node --test tests/commands.test.cjs
+ℹ tests 9
+ℹ pass 9
+ℹ fail 0
+
+### hygiene
+$ python scripts/check_public_hygiene.py
+Hygiene check PASSED: 0 findings across 109 file(s).

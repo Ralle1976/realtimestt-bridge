@@ -6,6 +6,7 @@
 
 const fs = require("node:fs");
 const {
+  finish,
   getRuntimePaths,
   isProcessRunning,
   isSymlink,
@@ -63,10 +64,16 @@ async function main() {
     daemon_running: pid !== null,
     pid: pid,
     status: pid !== null ? (status?.status || "ready") : "not_running",
-    model: status?.model || process.env.STT_MODEL || "distil-de",
+    model: status?.model || process.env.STT_MODEL || "tiny",
     language: process.env.STT_LANGUAGE || "de",
     runtime_dir: paths.runtimeDir
   };
+
+  // The daemon writes the reason of an error into its status file. Dropping
+  // it left the user with a bare "error" and no hint which package is missing.
+  if (status && typeof status.message === "string" && status.message) {
+    response.message = status.message;
+  }
 
   if (transcript) {
     response.last_transcript = transcript;
@@ -85,13 +92,13 @@ async function main() {
     response.hint = "Starte Daemon mit /stt-hotkey-start";
   }
 
-  console.log(JSON.stringify(response, null, 2));
+  finish(response);
 }
 
 main().catch((err) => {
-  console.log(JSON.stringify({
+  finish({
     success: false,
     error: "unexpected_error",
     message: err.message
-  }, null, 2));
+  });
 });

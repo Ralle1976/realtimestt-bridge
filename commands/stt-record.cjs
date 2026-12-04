@@ -12,6 +12,7 @@
 
 const {
   atomicWriteFile,
+  finish,
   getRuntimePaths,
   isProcessRunning,
   readPidFile,
@@ -61,11 +62,11 @@ async function main() {
   const pid = isDaemonRunning(paths.pidFile);
 
   if (!pid) {
-    console.log(JSON.stringify({
+    finish({
       success: false,
       error: "daemon_not_running",
       message: "STT Daemon laeuft nicht. Starte mit /stt-hotkey-start"
-    }, null, 2));
+    });
     return;
   }
 
@@ -75,41 +76,41 @@ async function main() {
   switch (action) {
     case "start":
       if (status.status === "recording") {
-        console.log(JSON.stringify({
+        finish({
           success: true,
           message: "Bereits am Aufnehmen",
           status: "recording"
-        }, null, 2));
+        });
       } else {
         atomicWriteFile(paths.startTrigger, "");
-        console.log(JSON.stringify({
+        finish({
           success: true,
           message: "Aufnahme gestartet",
           status: "recording",
           hint: "Stoppe mit /stt-record {\"action\": \"stop\"}"
-        }, null, 2));
+        });
       }
       break;
 
     case "stop":
       if (status.status !== "recording") {
-        console.log(JSON.stringify({
+        finish({
           success: true,
           message: "Keine aktive Aufnahme",
           status: status.status
-        }, null, 2));
+        });
       } else {
         atomicWriteFile(paths.stopTrigger, "");
         if (waitMs > 0) {
           await new Promise((r) => setTimeout(r, waitMs));
         }
         const transcript = getTranscript(paths.transcriptFile);
-        console.log(JSON.stringify({
+        finish({
           success: true,
           message: "Aufnahme gestoppt",
           transcript: transcript,
           status: "ready"
-        }, null, 2));
+        });
       }
       break;
 
@@ -120,45 +121,45 @@ async function main() {
           await new Promise((r) => setTimeout(r, waitMs));
         }
         const transcript = getTranscript(paths.transcriptFile);
-        console.log(JSON.stringify({
+        finish({
           success: true,
           message: "Aufnahme gestoppt",
           transcript: transcript,
           status: "ready"
-        }, null, 2));
+        });
       } else {
         atomicWriteFile(paths.startTrigger, "");
-        console.log(JSON.stringify({
+        finish({
           success: true,
           message: "Aufnahme gestartet",
           status: "recording"
-        }, null, 2));
+        });
       }
       break;
 
     case "get": {
       const transcript = getTranscript(paths.transcriptFile);
-      console.log(JSON.stringify({
+      finish({
         success: true,
         transcript: transcript,
         status: status.status
-      }, null, 2));
+      });
       break;
     }
 
     default:
-      console.log(JSON.stringify({
+      finish({
         success: false,
         error: "invalid_action",
         message: `Unbekannte Aktion: ${String(rawAction)}. Verfuegbar: start, stop, toggle, get`
-      }, null, 2));
+      });
   }
 }
 
 main().catch((err) => {
-  console.log(JSON.stringify({
+  finish({
     success: false,
     error: "unexpected_error",
     message: err.message
-  }, null, 2));
+  });
 });

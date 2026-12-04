@@ -13,7 +13,10 @@ from wrapper_tools import REPO_ROOT
 
 pytestmark = pytest.mark.skipif(shutil.which("bash") is None, reason="bash is not installed")
 
-COMMANDS = ("stt-once", "stt-models", "stt-arm", "stt-disarm")
+COMMANDS = (
+    "stt-once", "stt-models", "stt-arm", "stt-disarm",
+    "stt-hotkey-start", "stt-hotkey-stop", "stt-hotkey-status", "stt-record",
+)
 INSTALLER = REPO_ROOT / "install-stt-commands.sh"
 
 
@@ -67,9 +70,9 @@ def test_install_links_every_command(sandbox, tmp_path):
 
     assert proc.returncode == 0, proc.stderr
     installed = installed_commands(sandbox.home)
-    assert set(installed) == set(COMMANDS)
+    assert set(installed) == {f"{command}.md" for command in COMMANDS}
     for command in COMMANDS:
-        assert_installed(installed[command], plugin / "commands" / f"{command}.cjs")
+        assert_installed(installed[f"{command}.md"], plugin / "commands" / f"{command}.md")
 
 
 def test_install_uses_its_own_dir(sandbox, tmp_path):
@@ -81,7 +84,7 @@ def test_install_uses_its_own_dir(sandbox, tmp_path):
 
     assert proc.returncode == 0, proc.stderr
     installed = installed_commands(sandbox.home)
-    assert_installed(installed["stt-models"], plugin / "commands" / "stt-models.cjs")
+    assert_installed(installed["stt-models.md"], plugin / "commands" / "stt-models.md")
 
 
 def test_install_stops_on_missing_plugin(sandbox, tmp_path):
@@ -99,7 +102,7 @@ def test_install_stops_on_missing_plugin(sandbox, tmp_path):
 
 def test_install_stops_on_incomplete_plugin(sandbox, tmp_path):
     plugin = copy_plugin(tmp_path / "plugin")
-    (plugin / "commands" / "stt-models.cjs").unlink()
+    (plugin / "commands" / "stt-models.md").unlink()
 
     proc = run_script(INSTALLER, sandbox.home, STT_PLUGIN_DIR=str(plugin))
 

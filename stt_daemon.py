@@ -89,18 +89,42 @@ class TriggerProcessor:
         return None
 
 
+def check_packages() -> dict:
+    """Report the package the daemon needs, without starting anything.
+
+    /stt-arm runs this before it spawns the daemon: a missing package is
+    answered with its name instead of a start that fails in the background
+    and only says "see the log".
+    """
+    import importlib.util
+
+    missing = []
+    if importlib.util.find_spec("RealtimeSTT") is None:
+        missing.append("RealtimeSTT")
+
+    message = ""
+    if missing:
+        message = (
+            "Fehlende Pakete: " + ", ".join(missing)
+            + ". Installieren mit: pip install " + " ".join(missing)
+        )
+    return {"ready": not missing, "missing": missing, "message": message}
+
+
 def main() -> None:
     try:
         from RealtimeSTT import AudioToTextRecorder
     except Exception as exc:  # noqa: BLE001
         log(f"Failed to import RealtimeSTT: {exc}")
-        return
+        # A daemon that cannot record must not leave a successful exit code
+        # behind: the caller would report a start that never happened.
+        sys.exit(1)
 
     try:
         language = validate_language(os.getenv("STT_LANGUAGE"))
     except ValueError as exc:
         log(f"Invalid STT_LANGUAGE: {exc}")
-        return
+        sys.exit(1)
 
     trigger_prefix = (os.getenv("STT_TRIGGER_PREFIX") or "").strip().lower() or "claude schreibe"
     stop_word = (os.getenv("STT_STOP_WORD") or "").strip().lower() or "claude stop"
@@ -143,6 +167,10 @@ def main() -> None:
 
 
 if __name__ == "__main__":
+    if "--check" in sys.argv:
+        result = check_packages()
+        print(json.dumps(result))
+        sys.exit(0 if result["ready"] else 1)
     if sys.platform.startswith("win"):
         # multiprocessing safety; even though we do not spawn here,
         # follow RealtimeSTT guidance

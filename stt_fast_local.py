@@ -5,14 +5,17 @@ Fast Local Speech-to-Text using faster-whisper with optimized models
 Uses faster-whisper with CTranslate2 optimization for CPU performance.
 Much faster than standard Whisper on CPU-only systems.
 
-Model comparison (on CPU, 10 sec audio):
-- tiny:        ~2-3 seconds (basic quality)
-- base:        ~4-6 seconds (good quality)
-- small:       ~10-15 seconds (better quality)
-- distil-de:   ~0.5-1 second (BEST for German!) - 6x faster than large!
-- distil-en:   ~0.5-1 second (BEST for English!)
+Model comparison (on CPU, 10 sec audio, measured; a GPU is much faster):
+- tiny:        ~1-3 seconds (basic quality)
+- base:        ~2-6 seconds (good quality)
+- small:       ~5-15 seconds (better quality)
+- distil-de:   ~16 seconds (multilingual large-v3-turbo; good German quality)
 
-RECOMMENDED: Use "distil-de" for German speech - fastest AND best quality!
+RECOMMENDED: Start with "tiny": smallest download, fastest first use. Pick a
+larger model only when the transcripts need the quality.
+
+Not a German-only model: "distil-de" is the historical name for
+large-v3-turbo, which is multilingual.
 
 Requirements:
 - pip install faster-whisper
@@ -160,10 +163,10 @@ MODEL_MAPPING = {
     "small": "small",
     "medium": "medium",
     "large-v3": "large-v3",
-    "distil-de": "large-v3-turbo",  # Turbo-optimiert, 8x schneller, super für Deutsch
-    "distil-en": "distil-large-v3",  # Optimized English model
-    "distil-large": "distil-large-v3",  # General distil model
-    "turbo": "large-v3-turbo",  # Alias für distil-de
+    "distil-de": "large-v3-turbo",  # Multilingual turbo; historical alias name
+    "distil-en": "distil-large-v3",  # English-only distilled model
+    "distil-large": "distil-large-v3",  # Alias for distil-en
+    "turbo": "large-v3-turbo",  # Alias for distil-de
 }
 
 # Language hints for models

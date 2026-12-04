@@ -27,6 +27,7 @@ FAKE_PYTHON = '''\
 import json
 import os
 import re
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -71,15 +72,25 @@ def download(code):
 
 
 def start_daemon():
-    """Fork like stt_hotkey_daemon.py start, but the child only sleeps.
+    """Start a sleeping child and write its PID, like the real daemon start.
 
     The child keeps the inherited stdout/stderr open, which is what made the
-    wrapper hang.
+    wrapper hang. It also has to be a real running process with a PID file:
+    the wrapper only reports success when it finds one.
     """
-    if os.fork() == 0:
-        os.setsid()
-        time.sleep(15)
-        os._exit(0)
+    runtime = Path(os.environ.get("STT_RUNTIME_DIR") or ".")
+    runtime.mkdir(parents=True, exist_ok=True)
+    if os.name == "nt":
+        # No fork on Windows: start a second interpreter that inherits the pipes.
+        child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(15)"])
+        pid = child.pid
+    else:
+        pid = os.fork()
+        if pid == 0:
+            os.setsid()
+            time.sleep(15)
+            os._exit(0)
+    (runtime / "stt_daemon.pid").write_text(str(pid))
     print(json.dumps({"success": True, "message": "STT Hotkey Daemon gestartet"}))
 
 
@@ -92,7 +103,20 @@ def main():
             handle.write(json.dumps({"argv": argv, "stt_env": settings}) + "\\n")
 
     mode = os.environ.get("FAKE_PYTHON_MODE", "echo")
-    if "-c" in argv:
+    if argv[-1:] == ["--check"]:
+        # /stt-arm asks the daemon which package is missing before it starts it.
+        if mode == "missing-arm-package":
+            print(json.dumps({
+                "ready": False,
+                "missing": ["RealtimeSTT"],
+                "message": (
+                    "Fehlende Pakete: RealtimeSTT. "
+                    "Installieren mit: pip install RealtimeSTT"
+                ),
+            }))
+            sys.exit(1)
+        print(json.dumps({"ready": True, "missing": [], "message": ""}))
+    elif "-c" in argv:
         download(argv[argv.index("-c") + 1])
     elif argv == ["-"]:
         # The program arrives on stdin, the way a shell-safe interpreter gets it.
@@ -199,6 +223,9 @@ class NodeHarness:
             # write the real profile of the user running the tests.
             env["USERPROFILE"] = str(self.home)
         env["PATH"] = os.pathsep.join([str(self.bin), self._path])
+        # Without this the wrappers use the real per-user temp directory for
+        # their PID and trigger files, and one test run leaks into the next.
+        env["STT_RUNTIME_DIR"] = str(self.workdir / "runtime")
         if self._mode:
             env["FAKE_PYTHON_MODE"] = self._mode
             env["FAKE_PYTHON_LOG"] = str(self.workdir / "python_calls.jsonl")

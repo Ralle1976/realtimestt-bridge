@@ -1,0 +1,334 @@
+# Wave 2 CLI E2E capture, 2026-12-04
+
+# Windows 11, CPU only (AMD Ryzen 5 5500U, 6 cores / 12 threads).
+# Python 3.12.13, faster-whisper 1.2.1, ctranslate2 4.9.1, av 19.0.2, Node 26.13.1.
+# The commands were started the way the .md slash commands start them: the
+# .cjs wrapper with the JSON on stdin. Only the microphone is replaced: a
+# driver imports the real provider, swaps record_audio for a WAV synthesized
+# with Windows SAPI (8.8 s German, 8.0 s English), and calls its main().
+# Decoding, model loading and transcription are the product's code.
+# Profile, config, runtime and model cache were redirected to a capture folder.
+# Paths and names are replaced: <plugin> = checkout, <proof> = capture folder,
+# <venv> = virtual environment, ~ = profile folder, <pytest-tmp> = pytest temp.
+#
+# German input : "Dies ist ein Test der Spracherkennung. Das Wetter ist heute
+#                 schoen, und ich diktiere diesen Satz fuer die Transkription."
+# English input: "This is a test of the speech recognition. The weather is nice
+#                 today, and I am dictating this sentence for the transcription."
+
+### tiny-de
+input: {"language":"de","model":"tiny"}
+$ node commands/stt-once.cjs
+STT Provider: fast (stt_fast_local.py)
+{
+  "success": true,
+  "transcript": "Dies ist ein Test der Spracherkennung. Das Wetter ist heute schön und ich dictiere diesen Satz für die Transcription.",
+  "provider": "faster-whisper",
+  "processing_time": 1.41,
+  "model": "tiny"
+}exit=0
+
+### tiny-en
+input: {"model":"tiny"}
+$ node commands/stt-once.cjs
+STT Provider: fast (stt_fast_local.py)
+{
+  "success": true,
+  "transcript": "This is a test of the speech recognition. The weather is nice today, and I am dictating this sentence for the transcription.",
+  "provider": "faster-whisper",
+  "processing_time": 2.15,
+  "model": "tiny"
+}exit=0
+
+### select-tiny
+input: {"action":"select","model":"tiny"}
+$ node commands/stt-models.cjs
+{
+  "success": true,
+  "message": "Modell 'tiny' wurde ausgewahlt und ist jetzt aktiv.",
+  "model": "tiny",
+  "info": {
+    "size": "75 MB",
+    "speed": "~1-3s (CPU)",
+    "description": "Fastest, basic quality"
+  }
+}exit=0
+
+### tiny-de-after-select
+input: {"language":"de"}
+$ node commands/stt-once.cjs
+STT Provider: fast (stt_fast_local.py)
+{
+  "success": true,
+  "transcript": "Dies ist ein Test der Spracherkennung. Das Wetter ist heute schön und ich dictiere diesen Satz für die Transcription.",
+  "provider": "faster-whisper",
+  "processing_time": 1.48,
+  "model": "tiny"
+}exit=0
+
+### base-not-downloaded
+input: {"language":"de","model":"base"}
+$ node commands/stt-once.cjs
+STT Provider: fast (stt_fast_local.py)
+{
+  "success": false,
+  "error_type": "model_not_downloaded",
+  "message": "Modell 'base' (142 MB) ist nicht heruntergeladen. Herunterladen mit: /stt-models {\"action\": \"download\", \"model\": \"base\"}",
+  "retryable": false,
+  "provider": "fast"
+}exit=1
+
+### invalid-provider
+input: {"provider":"carrier-pigeon"}
+$ node commands/stt-once.cjs
+{
+  "success": false,
+  "error_type": "invalid_provider",
+  "message": "Unknown provider \"carrier-pigeon\". Available: fast (recommended), local, cloud",
+  "retryable": false
+}exit=1
+
+### invalid-model
+input: {"model":"../evil"}
+$ node commands/stt-once.cjs
+{
+  "success": false,
+  "error_type": "invalid_input",
+  "message": "Invalid 'model' name \"../evil\".",
+  "retryable": false,
+  "provider": "fast"
+}exit=1
+
+### models-list
+input: {"action":"list"}
+$ node commands/stt-models.cjs
+
+=== STT-MODELLE - Speech-to-Text Model Manager ===
+
+Modell        | Grosse   | Speed    | Status   | Beschreibung
+--------------|----------|----------|----------|---------------------------
+tiny          | 75 MB    | ~1-3s (CPU) | [AKTIV]  | Fastest, basic quality *EMPFOHLEN*
+base          | 142 MB   | ~2-6s (CPU) | [-]      | Good balance
+small         | 466 MB   | ~5-15s (CPU) | [-]      | Better quality
+medium        | 1.5 GB   | ~15-30s (CPU) | [-]      | High quality
+large-v3      | 3.1 GB   | ~30-60s (CPU) | [-]      | Best quality (slow on CPU)
+distil-de     | 1.6 GB   | ~16s (CPU) | [-]      | Multilingual large-v3-turbo, good German (slow on CPU)
+distil-en     | 1.5 GB   | ~15s (CPU) | [-]      | English only (distilled large-v3)
+distil-large  | 1.5 GB   | ~15s (CPU) | [-]      | English only (same download as distil-en)
+
+------------------------------------------------------------
+Legende: [AKTIV] = Ausgewahlt, [OK] = Heruntergeladen, [-] = Nicht installiert
+
+Aktuell ausgewahlt: tiny
+
+Aktionen:
+  Download:  /stt-models {"action": "download", "model": "tiny"}
+  Auswahlen: /stt-models {"action": "select", "model": "tiny"}
+  Entfernen: /stt-models {"action": "remove", "model": "tiny"}
+  Status:    /stt-models {"action": "status"}
+
+Empfehlung: tiny (kleinster Download, schnellster Start)
+Fuer Deutsch mit mehr Qualitaet: distil-de (~16s pro 10s Audio auf CPU)
+
+{
+  "success": true,
+  "action": "list"
+}exit=0
+
+### models-status
+input: {"action":"status"}
+$ node commands/stt-models.cjs
+{
+  "success": true,
+  "selectedModel": "tiny",
+  "totalModels": 8,
+  "downloadedModels": 1,
+  "models": {
+    "tiny": {
+      "downloaded": true,
+      "selected": true,
+      "size": "75 MB",
+      "description": "Fastest, basic quality",
+      "hfId": "tiny",
+      "speed": "~1-3s (CPU)",
+      "recommended": true
+    },
+    "base": {
+      "downloaded": false,
+      "selected": false,
+      "size": "142 MB",
+      "description": "Good balance",
+      "hfId": "base",
+      "speed": "~2-6s (CPU)"
+    },
+    "small": {
+      "downloaded": false,
+      "selected": false,
+      "size": "466 MB",
+      "description": "Better quality",
+      "hfId": "small",
+      "speed": "~5-15s (CPU)"
+    },
+    "medium": {
+      "downloaded": false,
+      "selected": false,
+      "size": "1.5 GB",
+      "description": "High quality",
+      "hfId": "medium",
+      "speed": "~15-30s (CPU)"
+    },
+    "large-v3": {
+      "downloaded": false,
+      "selected": false,
+      "size": "3.1 GB",
+      "description": "Best quality (slow on CPU)",
+      "hfId": "large-v3",
+      "speed": "~30-60s (CPU)"
+    },
+    "distil-de": {
+      "downloaded": false,
+      "selected": false,
+      "size": "1.6 GB",
+      "description": "Multilingual large-v3-turbo, good German (slow on CPU)",
+      "hfId": "large-v3-turbo",
+      "speed": "~16s (CPU)"
+    },
+    "distil-en": {
+      "downloaded": false,
+      "selected": false,
+      "size": "1.5 GB",
+      "description": "English only (distilled large-v3)",
+      "hfId": "distil-large-v3",
+      "speed": "~15s (CPU)"
+    },
+    "distil-large": {
+      "downloaded": false,
+      "selected": false,
+      "size": "1.5 GB",
+      "description": "English only (same download as distil-en)",
+      "hfId": "distil-large-v3",
+      "speed": "~15s (CPU)"
+    }
+  }
+}exit=0
+
+### download-tiny-again
+input: {"action":"download","model":"tiny"}
+$ node commands/stt-models.cjs
+{
+  "success": true,
+  "message": "Model 'tiny' is already downloaded."
+}exit=0
+
+### models-invalid-action
+input: {"action":"nope"}
+$ node commands/stt-models.cjs
+{
+  "success": false,
+  "error": "invalid_action",
+  "message": "Unbekannte Aktion 'nope'. Verfugbar: list, status, download, select, remove"
+}exit=1
+
+### disarm-nothing
+input: {}
+$ node commands/stt-disarm.cjs
+{
+  "success": true,
+  "message": "No STT daemon is armed; nothing to disarm."
+}exit=0
+
+### hotkey-stop-nothing
+input: {}
+$ node commands/stt-hotkey-stop.cjs
+{
+  "success": true,
+  "message": "STT Hotkey Daemon laeuft nicht"
+}exit=0
+
+### hotkey-status
+input: {}
+$ node commands/stt-hotkey-status.cjs
+{
+  "success": true,
+  "daemon_running": false,
+  "pid": null,
+  "status": "not_running",
+  "model": "tiny",
+  "language": "de",
+  "runtime_dir": "C:\\Users\\<user>\\AppData\\Local\\Temp\\stt-wave2-proof\\run",
+  "hint": "Starte Daemon mit /stt-hotkey-start"
+}exit=0
+
+### hotkey-start
+input: {}
+$ node commands/stt-hotkey-start.cjs
+{
+  "success": true,
+  "message": "STT Hotkey Daemon gestartet",
+  "pid": 38656,
+  "model": null,
+  "language": "de",
+  "runtime_dir": "C:\\Users\\<user>\\AppData\\Local\\Temp\\stt-wave2-proof\\run",
+  "controls": {
+    "start_recording": "C:\\Users\\<user>\\AppData\\Local\\Temp\\stt-wave2-proof\\run\\stt_start",
+    "stop_recording": "C:\\Users\\<user>\\AppData\\Local\\Temp\\stt-wave2-proof\\run\\stt_stop",
+    "hotkey": "F9 (falls evdev installiert)",
+    "stop_daemon": "/stt-hotkey-stop"
+  },
+  "transcript_file": "C:\\Users\\<user>\\AppData\\Local\\Temp\\stt-wave2-proof\\run\\stt_transcript.txt"
+}exit=0
+
+### hotkey-status-after-start
+input: {}
+$ node commands/stt-hotkey-status.cjs
+{
+  "success": true,
+  "daemon_running": true,
+  "pid": 38656,
+  "status": "error",
+  "model": "tiny",
+  "language": "de",
+  "runtime_dir": "C:\\Users\\<user>\\AppData\\Local\\Temp\\stt-wave2-proof\\run",
+  "message": "Fehlende Pakete: sounddevice",
+  "controls": {
+    "start_recording": "C:\\Users\\<user>\\AppData\\Local\\Temp\\stt-wave2-proof\\run\\stt_start",
+    "stop_recording": "C:\\Users\\<user>\\AppData\\Local\\Temp\\stt-wave2-proof\\run\\stt_stop",
+    "hotkey": "F9"
+  }
+}exit=0
+
+### hotkey-stop
+input: {}
+$ node commands/stt-hotkey-stop.cjs
+{
+  "success": true,
+  "message": "STT Hotkey Daemon gestoppt (PID: 38656)"
+}exit=0
+
+### hotkey-status-after-stop
+input: {}
+$ node commands/stt-hotkey-status.cjs
+{
+  "success": true,
+  "daemon_running": false,
+  "pid": null,
+  "status": "not_running",
+  "model": "tiny",
+  "language": "de",
+  "runtime_dir": "C:\\Users\\<user>\\AppData\\Local\\Temp\\stt-wave2-proof\\run",
+  "hint": "Starte Daemon mit /stt-hotkey-start"
+}exit=0
+
+### arm-without-realtimestt
+input: {"language":"de"}
+$ node commands/stt-arm.cjs
+{
+  "success": false,
+  "error": "missing_dependencies",
+  "error_type": "missing_dependencies",
+  "message": "Fehlende Pakete: RealtimeSTT. Installieren mit: pip install RealtimeSTT",
+  "missing": [
+    "RealtimeSTT"
+  ]
+}exit=1
+

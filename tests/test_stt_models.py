@@ -15,7 +15,8 @@ import pytest
 import stt_models
 
 MODEL_KEYS = [
-    "tiny", "base", "small", "medium", "large-v3", "distil-de", "distil-en", "distil-large",
+    "tiny", "base", "small", "medium", "large-v3", "distil-de", "distil-en",
+    "distil-large", "turbo",
 ]
 
 
@@ -162,10 +163,15 @@ def test_status_marks_active_model(sandbox):
 
 
 def test_status_flags_recommendation(sandbox):
-    """Only the German distil model is recommended; languages are listed."""
+    """The default model is the recommendation; languages are listed.
+
+    distil-de was recommended before, although it is the multilingual
+    large-v3-turbo: 1.6 GB download and ~16 s per 10 s of audio on a CPU
+    while the default of every entry point is tiny.
+    """
     status = stt_models.get_all_model_status()
 
-    assert [name for name, info in status.items() if info["recommended"]] == ["distil-de"]
+    assert [name for name, info in status.items() if info["recommended"]] == ["tiny"]
     assert status["distil-de"]["language"] == "de"
     assert status["distil-en"]["language"] == "en"
     assert status["tiny"]["language"] is None

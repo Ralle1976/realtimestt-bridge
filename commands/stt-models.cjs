@@ -17,6 +17,7 @@ const path = require("node:path");
 const os = require("node:os");
 const {
   atomicWriteFile,
+  finish,
   hasOwn,
   isPathWithin,
   isSymlink,
@@ -27,57 +28,62 @@ const {
 
 // Model definitions. hfId goes to faster-whisper, which resolves the short
 // names itself; see REPO_OVERRIDES for where they are downloaded from.
+// Keep in sync with stt_model_catalog.py (tests/test_model_catalog.py checks it).
+// Speed values are CPU measurements from docs/visual-proof where measured,
+// estimates for the rest; a GPU is much faster.
 const MODELS = {
   // Standard Whisper models
   "tiny": {
     size: "75 MB",
     description: "Fastest, basic quality",
     hfId: "tiny",
-    speed: "~2-3s"
+    speed: "~1-3s (CPU)",
+    recommended: true
   },
   "base": {
     size: "142 MB",
     description: "Good balance",
     hfId: "base",
-    speed: "~4-6s"
+    speed: "~2-6s (CPU)"
   },
   "small": {
     size: "466 MB",
     description: "Better quality",
     hfId: "small",
-    speed: "~10-15s"
+    speed: "~5-15s (CPU)"
   },
   "medium": {
     size: "1.5 GB",
     description: "High quality",
     hfId: "medium",
-    speed: "~20-30s"
+    speed: "~15-30s (CPU)"
   },
   "large-v3": {
     size: "3.1 GB",
     description: "Best quality (slow on CPU)",
     hfId: "large-v3",
-    speed: "~40-60s"
+    speed: "~30-60s (CPU)"
   },
   // Distilled/optimized models
   "distil-de": {
     size: "1.6 GB",
-    description: "BEST for German! Turbo-optimiert, 8x schneller",
+    // Historical name: this is the multilingual large-v3-turbo, not a
+    // German-only distilled model. Measured ~16 s per 10 s of audio on a CPU.
+    description: "Multilingual large-v3-turbo, good German (slow on CPU)",
     hfId: "large-v3-turbo",
-    speed: "~0.5-1s",
-    recommended: true
+    speed: "~16s (CPU)"
   },
   "distil-en": {
     size: "1.5 GB",
-    description: "BEST for English! 6x faster than large",
+    description: "English only (distilled large-v3)",
     hfId: "distil-large-v3",
-    speed: "~0.5-1s"
+    speed: "~15s (CPU)"
   },
   "distil-large": {
     size: "1.5 GB",
     description: "English only (same download as distil-en)",
     hfId: "distil-large-v3",
-    speed: "~0.5-1s"
+    speed: "~15s (CPU)"
   }
 };
 
@@ -202,8 +208,8 @@ function listModels() {
   const selected = getSelectedModel();
 
   console.log("\n=== STT-MODELLE - Speech-to-Text Model Manager ===\n");
-  console.log("Modell        | Grosse   | Speed    | Status   | Beschreibung");
-  console.log("--------------|----------|----------|----------|---------------------------");
+  console.log("Modell        | Grosse   | Speed        | Status   | Beschreibung");
+  console.log("--------------|----------|--------------|----------|---------------------------");
 
   for (const [key, model] of Object.entries(MODELS)) {
     const downloaded = isModelDownloaded(key);
@@ -221,7 +227,7 @@ function listModels() {
     const rec = model.recommended ? " *EMPFOHLEN*" : "";
     const name = key.padEnd(13);
     const size = model.size.padEnd(8);
-    const speed = model.speed.padEnd(8);
+    const speed = model.speed.padEnd(12);
 
     console.log(`${name} | ${size} | ${speed} | ${status} | ${model.description}${rec}`);
   }
@@ -230,11 +236,12 @@ function listModels() {
   console.log("Legende: [AKTIV] = Ausgewahlt, [OK] = Heruntergeladen, [-] = Nicht installiert");
   console.log(`\nAktuell ausgewahlt: ${selected}`);
   console.log("\nAktionen:");
-  console.log('  Download:  /stt-models {"action": "download", "model": "distil-de"}');
-  console.log('  Auswahlen: /stt-models {"action": "select", "model": "distil-de"}');
+  console.log('  Download:  /stt-models {"action": "download", "model": "tiny"}');
+  console.log('  Auswahlen: /stt-models {"action": "select", "model": "tiny"}');
   console.log('  Entfernen: /stt-models {"action": "remove", "model": "tiny"}');
   console.log('  Status:    /stt-models {"action": "status"}');
-  console.log("\nEmpfehlung fur Deutsch: distil-de (schnell & genau)");
+  console.log("\nEmpfehlung: tiny (kleinster Download, schnellster Start)");
+  console.log("Fuer Deutsch mit mehr Qualitaet: distil-de (~16s pro 10s Audio auf CPU)");
   console.log("");
 }
 
@@ -465,10 +472,16 @@ async function main() {
       };
   }
 
-  process.stdout.write(JSON.stringify(result, null, 2));
+  finish(result);
 }
 
-main().catch((err) => {
-  console.error("Error:", err);
-  process.exit(1);
-});
+// Only run when this file is the entry point; requiring it exposes MODELS so
+// that a test can compare the Node table with stt_model_catalog.py.
+if (require.main === module) {
+  main().catch((err) => {
+    console.error("Error:", err);
+    process.exit(1);
+  });
+}
+
+module.exports = { MODELS, REPO_OVERRIDES };

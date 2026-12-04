@@ -3,6 +3,7 @@
 const { join } = require("node:path");
 const { existsSync, unlinkSync } = require("node:fs");
 const {
+  finish,
   isProcessRunning,
   isSymlink,
   readPidFile
@@ -12,23 +13,24 @@ async function main() {
   const pluginRoot = join(__dirname, "..");
   const pidFile = (process.env.STT_ARM_PID_FILE || "").trim() || join(pluginRoot, "stt_daemon.pid");
 
+  // Stopping what is not running leaves the desired state in place: success,
+  // like /stt-hotkey-stop. A caller that runs disarm twice must not see an
+  // error the second time.
   if (!existsSync(pidFile)) {
-    const resp = {
-      success: false,
-      message: "No STT daemon pid file found; nothing to disarm."
-    };
-    process.stdout.write(JSON.stringify(resp, null, 2));
+    finish({
+      success: true,
+      message: "No STT daemon is armed; nothing to disarm."
+    });
     return;
   }
 
   if (isSymlink(pidFile)) {
-    const resp = {
+    finish({
       success: false,
       error_type: "unsafe_pid_file",
       message: "Refusing to read symlink PID file."
-    };
-    process.stdout.write(JSON.stringify(resp, null, 2));
-    process.exit(1);
+    });
+    return;
   }
 
   const pid = readPidFile(pidFile);
@@ -49,13 +51,12 @@ async function main() {
     // Ignore
   }
 
-  const resp = {
+  finish({
     success: true,
     message: "RealtimeSTT daemon disarmed.",
     pid: pid,
     signaled: signaled
-  };
-  process.stdout.write(JSON.stringify(resp, null, 2));
+  });
 }
 
 main().catch((err) => {

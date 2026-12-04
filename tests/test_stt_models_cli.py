@@ -15,7 +15,8 @@ import pytest
 import stt_models
 
 MODEL_KEYS = [
-    "tiny", "base", "small", "medium", "large-v3", "distil-de", "distil-en", "distil-large",
+    "tiny", "base", "small", "medium", "large-v3", "distil-de", "distil-en",
+    "distil-large", "turbo",
 ]
 
 
@@ -76,8 +77,8 @@ def test_list_marks_every_model(sandbox):
 
     assert "STT-MODELLE - Speech-to-Text Model Manager" in text.splitlines()
     assert all("[-]" in _row(text, model) for model in MODEL_KEYS)
-    assert _row(text, "distil-de").startswith("*distil-de"), "recommended model is marked"
-    assert _row(text, "distil-en").startswith("distil-en")
+    assert _row(text, "tiny").startswith("*tiny"), "recommended model is marked"
+    assert _row(text, "distil-de").startswith("distil-de")
 
 
 def test_list_marks_active_model(sandbox):
