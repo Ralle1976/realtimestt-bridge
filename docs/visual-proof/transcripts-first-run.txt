@@ -1,0 +1,630 @@
+# Capture 2026-12-04. Windows 11, CPU only (AMD Ryzen 5 5500U, 6 cores / 12 threads, 19 GB RAM).
+# Python 3.11 with none of the speech packages, Node 26.
+# Tree: the files of this branch, captured before they were committed. Every command runs with an
+# interpreter that has none of the speech packages, as on a machine before any pip install. The
+# model cache already held three models and base was selected, left by earlier captures of the same
+# day. The commands are started the way the README's installer links them, as scripts from the
+# commands folder; the hotkey scripts, which the installer does not link, are started the same way.
+# Local paths and names are replaced: <plugin> = checkout, <proof> = capture folder, ~ = profile folder, ${SANDBOX} = redirected profile, config and runtime folder, <user> = account name.
+
+### 01-first-run-stt-once
+$ node commands/stt-once.cjs   # stdin: {}
+{
+  "success": false,
+  "error_type": "missing_dependencies",
+  "message": "Missing packages: pyaudio, faster-whisper. Install with: pip install pyaudio faster-whisper",
+  "retryable": false,
+  "provider": "fast"
+}
+[stderr] STT Provider: fast (stt_fast_local.py)
+[exit] 1
+
+### 02-stt-once-invalid-provider
+$ node commands/stt-once.cjs   # stdin: {"provider":"bogus"}
+{
+  "success": false,
+  "error_type": "invalid_provider",
+  "message": "Unknown provider \"bogus\". Available: fast (recommended), local, cloud",
+  "retryable": false
+}
+[exit] 1
+
+### 03-stt-once-bad-json
+$ node commands/stt-once.cjs   # stdin: not json
+{
+  "success": false,
+  "error_type": "invalid_json",
+  "message": "Failed to parse JSON input: Unexpected token 'o', \"not json\" is not valid JSON",
+  "retryable": false
+}
+[exit] 1
+
+### 04-stt-once-improved
+$ node commands/stt-once-improved.cjs   # stdin: {}
+{
+  "success": false,
+  "error_type": "missing_dependencies",
+  "message": "Missing packages: pyaudio. Install with: pip install pyaudio",
+  "retryable": false,
+  "provider": "cloud"
+}
+[stderr] Using STT provider: cloud
+[exit] 1
+
+### 05-stt-once-explicit-model
+$ node commands/stt-once.cjs   # stdin: {"model":"made-up"}
+{
+  "success": false,
+  "error_type": "missing_dependencies",
+  "message": "Missing packages: pyaudio, faster-whisper. Install with: pip install pyaudio faster-whisper",
+  "retryable": false,
+  "provider": "fast"
+}
+[stderr] STT Provider: fast (stt_fast_local.py)
+[exit] 1
+
+### 06-stt-menu
+$ node commands/stt.cjs   # stdin: {}
+=== STT-MODELLE - Speech-to-Text Model Manager ===
+
+Modell        | Grosse   | Speed    | Status   | Beschreibung
+--------------|----------|----------|----------|---------------------------
+tiny          | 75 MB    | ~2-3s    | [OK]     | Fastest, basic quality
+base          | 142 MB   | ~4-6s    | [AKTIV]  | Good balance
+small         | 466 MB   | ~10-15s  | [-]      | Better quality
+medium        | 1.5 GB   | ~20-30s  | [-]      | High quality
+large-v3      | 3.1 GB   | ~40-60s  | [-]      | Best quality (slow on CPU)
+distil-de     | 1.6 GB   | ~0.5-1s  | [OK]     | BEST for German! Turbo-optimiert, 8x schneller *EMPFOHLEN*
+distil-en     | 1.5 GB   | ~0.5-1s  | [-]      | BEST for English! 6x faster than large
+distil-large  | 1.5 GB   | ~0.5-1s  | [-]      | English only (same download as distil-en)
+
+------------------------------------------------------------
+Legende: [AKTIV] = Ausgewahlt, [OK] = Heruntergeladen, [-] = Nicht installiert
+
+Aktuell ausgewahlt: base
+
+Aktionen:
+  Download:  /stt-models {"action": "download", "model": "distil-de"}
+  Auswahlen: /stt-models {"action": "select", "model": "distil-de"}
+  Entfernen: /stt-models {"action": "remove", "model": "tiny"}
+  Status:    /stt-models {"action": "status"}
+
+Empfehlung fur Deutsch: distil-de (schnell & genau)
+
+{
+  "success": true,
+  "action": "list"
+}
+[exit] 0
+
+### 07-stt-models-list
+$ node commands/stt-models.cjs   # stdin: {}
+=== STT-MODELLE - Speech-to-Text Model Manager ===
+
+Modell        | Grosse   | Speed    | Status   | Beschreibung
+--------------|----------|----------|----------|---------------------------
+tiny          | 75 MB    | ~2-3s    | [OK]     | Fastest, basic quality
+base          | 142 MB   | ~4-6s    | [AKTIV]  | Good balance
+small         | 466 MB   | ~10-15s  | [-]      | Better quality
+medium        | 1.5 GB   | ~20-30s  | [-]      | High quality
+large-v3      | 3.1 GB   | ~40-60s  | [-]      | Best quality (slow on CPU)
+distil-de     | 1.6 GB   | ~0.5-1s  | [OK]     | BEST for German! Turbo-optimiert, 8x schneller *EMPFOHLEN*
+distil-en     | 1.5 GB   | ~0.5-1s  | [-]      | BEST for English! 6x faster than large
+distil-large  | 1.5 GB   | ~0.5-1s  | [-]      | English only (same download as distil-en)
+
+------------------------------------------------------------
+Legende: [AKTIV] = Ausgewahlt, [OK] = Heruntergeladen, [-] = Nicht installiert
+
+Aktuell ausgewahlt: base
+
+Aktionen:
+  Download:  /stt-models {"action": "download", "model": "distil-de"}
+  Auswahlen: /stt-models {"action": "select", "model": "distil-de"}
+  Entfernen: /stt-models {"action": "remove", "model": "tiny"}
+  Status:    /stt-models {"action": "status"}
+
+Empfehlung fur Deutsch: distil-de (schnell & genau)
+
+{
+  "success": true,
+  "action": "list"
+}
+[exit] 0
+
+### 08-stt-models-status
+$ node commands/stt-models.cjs   # stdin: {"action":"status"}
+{
+  "success": true,
+  "selectedModel": "base",
+  "totalModels": 8,
+  "downloadedModels": 3,
+  "models": {
+    "tiny": {
+      "downloaded": true,
+      "selected": false,
+      "size": "75 MB",
+      "description": "Fastest, basic quality",
+      "hfId": "tiny",
+      "speed": "~2-3s"
+    },
+    "base": {
+      "downloaded": true,
+      "selected": true,
+      "size": "142 MB",
+      "description": "Good balance",
+      "hfId": "base",
+      "speed": "~4-6s"
+    },
+    "small": {
+      "downloaded": false,
+      "selected": false,
+      "size": "466 MB",
+      "description": "Better quality",
+      "hfId": "small",
+      "speed": "~10-15s"
+    },
+    "medium": {
+      "downloaded": false,
+      "selected": false,
+      "size": "1.5 GB",
+      "description": "High quality",
+      "hfId": "medium",
+      "speed": "~20-30s"
+    },
+    "large-v3": {
+      "downloaded": false,
+      "selected": false,
+      "size": "3.1 GB",
+      "description": "Best quality (slow on CPU)",
+      "hfId": "large-v3",
+      "speed": "~40-60s"
+    },
+    "distil-de": {
+      "downloaded": true,
+      "selected": false,
+      "size": "1.6 GB",
+      "description": "BEST for German! Turbo-optimiert, 8x schneller",
+      "hfId": "large-v3-turbo",
+      "speed": "~0.5-1s",
+      "recommended": true
+    },
+    "distil-en": {
+      "downloaded": false,
+      "selected": false,
+      "size": "1.5 GB",
+      "description": "BEST for English! 6x faster than large",
+      "hfId": "distil-large-v3",
+      "speed": "~0.5-1s"
+    },
+    "distil-large": {
+      "downloaded": false,
+      "selected": false,
+      "size": "1.5 GB",
+      "description": "English only (same download as distil-en)",
+      "hfId": "distil-large-v3",
+      "speed": "~0.5-1s"
+... (3 more lines)
+[exit] 0
+
+### 09-stt-models-bad-action
+$ node commands/stt-models.cjs   # stdin: {"action":"bogus"}
+{
+  "success": false,
+  "error": "invalid_action",
+  "message": "Unbekannte Aktion 'bogus'. Verfugbar: list, status, download, select, remove"
+}
+[exit] 0
+
+### 10-stt-models-select-missing
+$ node commands/stt-models.cjs   # stdin: {"action":"select"}
+{
+  "success": false,
+  "error": "missing_model",
+  "message": "Bitte Modell angeben: {\"action\": \"select\", \"model\": \"distil-de\"}"
+}
+[exit] 0
+
+### 11-stt-models-select-nodl
+$ node commands/stt-models.cjs   # stdin: {"action":"select","model":"distil-de"}
+{
+  "success": true,
+  "message": "Modell 'distil-de' wurde ausgewahlt und ist jetzt aktiv.",
+  "model": "distil-de",
+  "info": {
+    "size": "1.6 GB",
+    "speed": "~0.5-1s",
+    "description": "BEST for German! Turbo-optimiert, 8x schneller"
+  }
+}
+[exit] 0
+
+### 12-stt-models-remove-nodl
+$ node commands/stt-models.cjs   # stdin: {"action":"remove","model":"distil-en"}
+{
+  "success": true,
+  "message": "Model 'distil-en' is not downloaded."
+}
+[exit] 0
+
+### 13-stt-models-dl-unknown
+$ node commands/stt-models.cjs   # stdin: {"action":"download","model":"nope"}
+{
+  "success": false,
+  "error": "invalid_model",
+  "message": "Unknown model 'nope'. Use /stt-models {\"action\": \"list\"} to see available models."
+}
+[exit] 0
+
+### 14-hotkey-status
+$ node commands/stt-hotkey-status.cjs   # stdin: {}
+{
+  "success": true,
+  "daemon_running": false,
+  "pid": null,
+  "status": "not_running",
+  "model": "distil-de",
+  "language": "de",
+  "runtime_dir": "${SANDBOX}\\rt-final",
+  "hint": "Starte Daemon mit /stt-hotkey-start"
+}
+[exit] 0
+
+### 15-stt-record-toggle
+$ node commands/stt-record.cjs   # stdin: {}
+{
+  "success": false,
+  "error": "daemon_not_running",
+  "message": "STT Daemon laeuft nicht. Starte mit /stt-hotkey-start"
+}
+[exit] 0
+
+### 16-stt-record-bad-action
+$ node commands/stt-record.cjs   # stdin: {"action":"bogus"}
+{
+  "success": false,
+  "error": "daemon_not_running",
+  "message": "STT Daemon laeuft nicht. Starte mit /stt-hotkey-start"
+}
+[exit] 0
+
+### 17-hotkey-stop
+$ node commands/stt-hotkey-stop.cjs   # stdin: {}
+{
+  "success": true,
+  "message": "STT Hotkey Daemon laeuft nicht"
+}
+[exit] 0
+
+### 18-hotkey-start
+$ node commands/stt-hotkey-start.cjs   # stdin: {}
+{
+  "success": true,
+  "message": "STT Hotkey Daemon gestartet",
+  "pid": 11136,
+  "model": "distil-de",
+  "language": "de",
+  "runtime_dir": "${SANDBOX}\\rt-final",
+  "controls": {
+    "start_recording": "${SANDBOX}\\rt-final\\stt_start",
+    "stop_recording": "${SANDBOX}\\rt-final\\stt_stop",
+    "hotkey": "F9 (falls evdev installiert)",
+    "stop_daemon": "/stt-hotkey-stop"
+  },
+  "transcript_file": "${SANDBOX}\\rt-final\\stt_transcript.txt"
+}
+[exit] 0
+
+### 19-hotkey-start-fail-stderr
+$ node commands/stt-hotkey-start.cjs   # stdin: {}
+{
+  "success": true,
+  "message": "STT Hotkey Daemon laeuft bereits",
+  "pid": 11136,
+  "status": "ready",
+  "runtime_dir": "${SANDBOX}\\rt-final",
+  "transcript_file": "${SANDBOX}\\rt-final\\stt_transcript.txt",
+  "controls": {
+    "start_recording": "${SANDBOX}\\rt-final\\stt_start",
+    "stop_recording": "${SANDBOX}\\rt-final\\stt_stop",
+    "hotkey": "F9 (falls evdev installiert)",
+    "stop_daemon": "/stt-hotkey-stop"
+  }
+}
+[exit] 0
+
+### 20-stt-arm
+$ node commands/stt-arm.cjs   # stdin: {}
+{
+  "success": false,
+  "error": "daemon_start_failed",
+  "error_type": "daemon_start_failed",
+  "message": "STT daemon could not start (exit code 0), see stt_daemon.log in the plugin directory."
+}
+repo-root pid file present: no
+runtime dir: ${SANDBOX}\rt-final
+total 6
+drwxr-xr-x 1 <user> 197609  0 Dec  4 08:44 .
+drwxr-xr-x 1 <user> 197609  0 Dec  4 08:44 ..
+-rw-r--r-- 1 <user> 197609  5 Dec  4 08:44 stt_daemon.pid
+-rw-r--r-- 1 <user> 197609 98 Dec  4 08:44 stt_status
+--- pid file content ---
+11136
+[exit] 1
+
+### 21-stt-arm-again
+$ node commands/stt-arm.cjs   # stdin: {}
+{
+  "success": false,
+  "error": "daemon_start_failed",
+  "error_type": "daemon_start_failed",
+  "message": "STT daemon could not start (exit code 0), see stt_daemon.log in the plugin directory."
+}
+[exit] 1
+
+### 22-stt-disarm
+$ node commands/stt-disarm.cjs   # stdin: {}
+{
+  "success": false,
+  "message": "No STT daemon pid file found; nothing to disarm."
+}
+[exit] 0
+
+### 23-stt-disarm-again
+$ node commands/stt-disarm.cjs   # stdin: {}
+{
+  "success": false,
+  "message": "No STT daemon pid file found; nothing to disarm."
+}
+[exit] 0
+
+### 30-py-fast-local
+$ python stt_fast_local.py
+{"success": false, "error": "missing_dependencies", "message": "Missing packages: pyaudio, faster-whisper. Install with: pip install pyaudio faster-whisper", "retryable": false}
+[exit] 0
+
+### 31-py-cloud
+$ python stt_cloud.py
+{"success": false, "error": "missing_dependencies", "message": "Missing packages: pyaudio. Install with: pip install pyaudio", "retryable": false}
+[exit] 0
+
+### 32-py-gemini
+$ python stt_gemini.py
+{"success": false, "error": "missing_dependencies", "message": "Missing: pyaudio, gemini-cli (not installed)", "retryable": false}
+[exit] 0
+
+### 33-py-once
+$ python stt_once.py
+{"success": false, "error": "import_failed", "message": "Failed to import RealtimeSTT. Install it with `pip install RealtimeSTT` in the same environment where Claude runs this plugin.", "details": "No module named 'RealtimeSTT'"}
+[exit] 0
+
+### 34-py-models-list
+$ python stt_models.py list
+======================================================================
+STT-MODELLE - Speech-to-Text Model Manager
+======================================================================
+
+Modell       Status       Grosse     Speed        Beschreibung
+----------------------------------------------------------------------
+tiny         [OK]         75 MB      ~2-3s        Schnellstes Modell, Basis-Qual...
+base         [OK]         142 MB     ~4-6s        Gute Balance aus Geschwindigke...
+small        [-]          466 MB     ~10-15s      Bessere Qualitat, langsamer
+medium       [-]          1.5 GB     ~20-30s      Hohe Qualitat, fur langere Tex...
+large-v3     [-]          3.1 GB     ~40-60s      Beste Qualitat (langsam auf CP...
+*distil-de   [AKTIV]      1.6 GB     ~0.5-1s      BESTE WAHL fur Deutsch! 6x sch...
+distil-en    [-]          1.5 GB     ~0.5-1s      Beste Wahl fur Englisch
+distil-large [-]          1.5 GB     ~0.5-1s      Nur Englisch (gleicher Downloa...
+----------------------------------------------------------------------
+
+Legende: [AKTIV] = Ausgewahlt, [OK] = Heruntergeladen, [-] = Nicht installiert
+         * = Empfohlen
+
+Aktionen:
+  Download:  {"action": "download", "model": "<name>"}
+  Auswahlen: {"action": "select", "model": "<name>"}
+  Entfernen: {"action": "remove", "model": "<name>"}
+  Status:    {"action": "status"}
+
+Empfehlung fur Deutsch: distil-de (schnell & genau)
+======================================================================
+[exit] 0
+
+### 35-py-models-status
+$ python stt_models.py {"action":"status"}
+{
+  "success": true,
+  "selected_model": "distil-de",
+  "models": {
+    "tiny": {
+      "downloaded": true,
+      "selected": false,
+      "size": "75 MB",
+      "speed": "~2-3s",
+      "quality": "Basic",
+      "description": "Schnellstes Modell, Basis-Qualitat",
+      "recommended": false,
+      "language": null
+    },
+    "base": {
+      "downloaded": true,
+      "selected": false,
+      "size": "142 MB",
+      "speed": "~4-6s",
+      "quality": "Good",
+      "description": "Gute Balance aus Geschwindigkeit und Qualitat",
+      "recommended": false,
+      "language": null
+    },
+    "small": {
+      "downloaded": false,
+      "selected": false,
+      "size": "466 MB",
+      "speed": "~10-15s",
+      "quality": "Better",
+      "description": "Bessere Qualitat, langsamer",
+      "recommended": false,
+      "language": null
+    },
+    "medium": {
+      "downloaded": false,
+      "selected": false,
+      "size": "1.5 GB",
+      "speed": "~20-30s",
+      "quality": "High",
+      "description": "Hohe Qualitat, fur langere Texte",
+      "recommended": false,
+      "language": null
+    },
+    "large-v3": {
+      "downloaded": false,
+      "selected": false,
+      "size": "3.1 GB",
+      "speed": "~40-60s",
+      "quality": "Best",
+      "description": "Beste Qualitat (langsam auf CPU)",
+      "recommended": false,
+      "language": null
+    },
+    "distil-de": {
+      "downloaded": true,
+      "selected": true,
+      "size": "1.6 GB",
+      "speed": "~0.5-1s",
+      "quality": "Excellent",
+      "description": "BESTE WAHL fur Deutsch! 6x schneller als large",
+      "recommended": true,
+      "language": "de"
+    },
+    "distil-en": {
+      "downloaded": false,
+      "selected": false,
+      "size": "1.5 GB",
+      "speed": "~0.5-1s",
+      "quality": "Excellent",
+... (16 more lines)
+[exit] 0
+
+### 36-py-downloader-list
+$ python stt_model_downloader.py list
+======================================================================
+STT-MODELLE - Speech-to-Text Model Manager
+======================================================================
+
+Speicherplatz: 1326211 MB frei
+Internet: Verfuegbar
+Ausgewaehlt: distil-de
+
+Modell       Groesse    Status     Beschreibung
+----------------------------------------------------------------------
+tiny         75 MB      [OK]       Schnellstes, Basis-Qualitaet
+base         142 MB     [OK]       Gute Balance
+small        466 MB     [-]        Bessere Qualitaet
+medium       1500 MB    [-]        Hohe Qualitaet
+large-v3     3100 MB    [-]        Beste Qualitaet (langsam auf CPU)
+distil-de    1600 MB    [AKTIV]    EMPFOHLEN fuer Deutsch! Turbo-optimiert *
+distil-en    1500 MB    [-]        Beste Wahl fuer Englisch
+turbo        1600 MB    [OK]       Alias fuer distil-de
+----------------------------------------------------------------------
+
+Legende: [AKTIV]=Ausgewaehlt, [OK]=Heruntergeladen, [-]=Nicht installiert
+         * = Empfohlen
+
+Befehle:
+  python3 stt_model_downloader.py download distil-de  # Einzelnes Modell
+  python3 stt_model_downloader.py download-all        # Alle Modelle
+  python3 stt_model_downloader.py select distil-de    # Modell auswaehlen
+  python3 stt_model_downloader.py clean distil-de     # Cache bereinigen
+======================================================================
+[exit] 0
+
+### 37-py-downloader-status
+$ python stt_model_downloader.py status
+{
+  "success": true,
+  "selected_model": "distil-de",
+  "free_space_mb": 1326211,
+  "internet_available": true,
+  "models": {
+    "tiny": {
+      "downloaded": true,
+      "selected": false,
+      "size_mb": 75,
+      "description": "Schnellstes, Basis-Qualitaet",
+      "recommended": false
+    },
+    "base": {
+      "downloaded": true,
+      "selected": false,
+      "size_mb": 142,
+      "description": "Gute Balance",
+      "recommended": false
+    },
+    "small": {
+      "downloaded": false,
+      "selected": false,
+      "size_mb": 466,
+      "description": "Bessere Qualitaet",
+      "recommended": false
+    },
+    "medium": {
+      "downloaded": false,
+      "selected": false,
+      "size_mb": 1500,
+      "description": "Hohe Qualitaet",
+      "recommended": false
+    },
+    "large-v3": {
+      "downloaded": false,
+      "selected": false,
+      "size_mb": 3100,
+      "description": "Beste Qualitaet (langsam auf CPU)",
+      "recommended": false
+    },
+    "distil-de": {
+      "downloaded": true,
+      "selected": true,
+      "size_mb": 1600,
+      "description": "EMPFOHLEN fuer Deutsch! Turbo-optimiert",
+      "recommended": true
+    },
+    "distil-en": {
+      "downloaded": false,
+      "selected": false,
+      "size_mb": 1500,
+      "description": "Beste Wahl fuer Englisch",
+      "recommended": false
+    },
+    "turbo": {
+      "downloaded": true,
+      "selected": false,
+      "size_mb": 1600,
+      "description": "Alias fuer distil-de",
+      "recommended": false
+    }
+  }
+}
+[exit] 0
+
+### 38-py-hotkey-help
+$ python stt_hotkey_daemon.py
+STT Hotkey Daemon - Zuverlaessiger Speech-to-Text Service
+
+Verwendung:
+  python3 stt_hotkey_daemon.py start   # Startet Daemon im Hintergrund
+  python3 stt_hotkey_daemon.py stop    # Stoppt Daemon
+  python3 stt_hotkey_daemon.py status  # Zeigt Status
+  python3 stt_hotkey_daemon.py run     # Startet im Vordergrund (Debug)
+
+Steuerung waehrend Daemon laeuft:
+  Start-Trigger: ${SANDBOX}\rt-final\stt_start
+  Stop-Trigger:  ${SANDBOX}\rt-final\stt_stop
+  Transkript:    ${SANDBOX}\rt-final\stt_transcript.txt
+[exit] 0
+
+### 39-py-hotkey-start
+$ python stt_hotkey_daemon.py start
+{"success": false, "message": "Daemon laeuft bereits (PID: 11136)"}
+[exit] 0
+
+### 40-py-daemon
+$ python stt_daemon.py
+[exit] 0

@@ -1,0 +1,64 @@
+# Independent re-verification of the gate, 2026-12-04. Windows 11, CPU only.
+# python 3.12.13, faster-whisper 1.2.1, ctranslate2 4.9.1, av 19.0.2, pyaudio 0.2.14, node 26.13.1.
+#
+# The recording is replaced: a synthesized German sentence (10.9 s) stands in for the
+# microphone. The capture driver loads the provider, replaces record_audio with a function
+# that returns the file and calls main(). The recording itself never ran; decoding and
+# transcribing are the product's code.
+#
+# Local paths and the account name are replaced: <plugin> is the checkout, <user> the
+# account name, ${SANDBOX} the redirected runtime folder.
+
+# Independent re-verification, 2026-12-04. Windows 11, CPU only.
+# python: Python 3.12.13 | faster-whisper 1.2.1 | ctranslate2 4.9.1 | av 19.0.2 | pyaudio 0.2.14 | node v26.13.1
+# The recording is replaced: a synthesized German sentence (10.9 s) stands in for the
+# microphone. The capture driver loads the provider, replaces record_audio and calls main().
+# The recording itself never ran; decoding and transcribing are the product's code.
+
+### 01-default-provider-before-fix (provider of commit b6b930f, same WAV, same interpreter)
+$ STT_MODEL=tiny STT_LANGUAGE=de python capture_driver.py <provider of b6b930f> de16.wav
+Loading whisper model: tiny (tiny)...
+Model loaded in 1.0s
+[driver] wall=1.6s model=tiny language=de
+{"success": false, "error": "transcription_error", "message": "Transcription failed: open() got an unexpected keyword argument 'metadata_errors'"}
+[exit] 0
+
+### 02-default-provider-after-fix (provider of this branch)
+$ STT_MODEL=tiny STT_LANGUAGE=de python capture_driver.py <provider of this branch> de16.wav
+Loading whisper model: tiny (tiny)...
+Model loaded in 1.0s
+[driver] wall=2.3s model=tiny language=de
+{"success": true, "transcript": "Dies ist ein testes Spracherkennung. Das Wetter ist heute schaen, und ich dictiere diesen Satz F-1-Fiertel, er die Transcription.", "processing_time": 0.73, "model": "tiny", "detected_language": "de", "provider": "faster-whisper"}
+[exit] 0
+
+### 03-daemon-without-speech-packages
+# interpreter without faster-whisper, sounddevice or numpy; runtime folder redirected
+$ STT_RUNTIME_DIR=${SANDBOX}/rt python stt_hotkey_daemon.py start
+{"success": true, "message": "STT Hotkey Daemon gestartet", "pid": 41580, "runtime_dir": "${SANDBOX}\\rt", "transcript_file": "${SANDBOX}\\rt\\stt_transcript.txt", "controls": {"start": "${SANDBOX}\\rt\\stt_start", "stop": "${SANDBOX}\\rt\\stt_stop", "hotkey": "F9 (falls evdev verfuegbar)"}}
+$ cat ${SANDBOX}/rt/stt_status
+{"status": "ready", "timestamp": "2026-12-04T10:24:41.544996", "pid": 41580, "model": "distil-de"}
+$ STT_RUNTIME_DIR=${SANDBOX}/rt python stt_hotkey_daemon.py status
+{
+  "status": "ready",
+  "timestamp": "2026-12-04T10:24:41.544996",
+  "pid": 41580,
+  "model": "distil-de",
+  "running": true,
+  "runtime_dir": "${SANDBOX}\\rt"
+}
+
+$ STT_RUNTIME_DIR=${SANDBOX}/rt python stt_hotkey_daemon.py stop
+{"success": true, "message": "Daemon gestoppt (PID: 41580)"}
+
+### daemon-startup-status-before-fix (stt_hotkey_daemon.py of commit ffd328c)
+$ cat ${SANDBOX}/rt/stt_status
+{"status": "ready", "timestamp": "2026-12-04T10:32:36.578399", "pid": 31016, "model": "distil-de"}
+
+### daemon-startup-status-after-fix (this branch)
+# interpreter without faster-whisper and sounddevice; runtime folder redirected
+$ STT_RUNTIME_DIR=${SANDBOX}/rt python stt_hotkey_daemon.py start
+{"success": true, "message": "STT Hotkey Daemon gestartet", "pid": 40168, "runtime_dir": "${SANDBOX}\\rt-after", "transcript_file": "${SANDBOX}\\rt-after\\stt_transcript.txt", "controls": {"start": "${SANDBOX}\\rt-after\\stt_start", "stop": "${SANDBOX}\\rt-after\\stt_stop", "hotkey": "F9 (falls evdev verfuegbar)"}}
+$ cat ${SANDBOX}/rt/stt_status
+{"status": "error", "timestamp": "2026-12-04T10:32:43.224882", "pid": 40168, "model": "distil-de", "message": "Fehlende Pakete: faster-whisper, sounddevice"}
+$ STT_RUNTIME_DIR=${SANDBOX}/rt python stt_hotkey_daemon.py stop
+{"success": true, "message": "Daemon gestoppt (PID: 40168)"}

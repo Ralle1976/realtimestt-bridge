@@ -1,0 +1,178 @@
+# Capture 2026-12-04. Windows 11, CPU only (AMD Ryzen 5 5500U, 6 cores / 12 threads, 19 GB RAM).
+# Python 3.12.13, faster-whisper 1.2.1, ctranslate2 4.9.1, av 19.0.2, pyaudio 0.2.14, Node 26.
+# Tree: the files of this branch, captured before they were committed. Interpreter with exactly the
+# packages of the README install line (faster-whisper, pyaudio). All state directories and the
+# profile folder are redirected.
+# Local paths and names are replaced: <plugin> = checkout, <proof> = capture folder, ~ = profile folder, ${SANDBOX} = redirected profile, config and runtime folder, <user> = account name.
+
+### 00-before
+# before the first command
+runtime dir:
+  drwxr-xr-x 0 .
+  drwxr-xr-x 0 ..
+plugin dir: stt_daemon.log absent, stt_triggers.jsonl absent
+python processes: stt_daemon.py=0, stt_hotkey_daemon.py=0
+~/.claude/stt_hotkey.log: absent
+
+### 01-stt-arm
+$ echo '{}' | node commands/stt-arm.cjs
+{
+  "success": false,
+  "error": "daemon_start_failed",
+  "error_type": "daemon_start_failed",
+  "message": "STT daemon could not start (exit code 0), see stt_daemon.log in the plugin directory."
+}
+# 3 s after /stt-arm
+runtime dir:
+  drwxr-xr-x 0 .
+  drwxr-xr-x 0 ..
+plugin dir: stt_daemon.log EXISTS, stt_triggers.jsonl absent
+python processes: stt_daemon.py=0, stt_hotkey_daemon.py=0
+~/.claude/stt_hotkey.log: absent
+[exit] 1
+
+### 01-stt-arm-log
+# stt_daemon.log in the plugin directory, written by /stt-arm
+  [2026-12-04 08:43:59] Failed to import RealtimeSTT: No module named 'RealtimeSTT'
+
+### 02-stt-disarm
+$ echo '{}' | node commands/stt-disarm.cjs
+{
+  "success": false,
+  "message": "No STT daemon pid file found; nothing to disarm."
+}
+# after /stt-disarm
+runtime dir:
+  drwxr-xr-x 0 .
+  drwxr-xr-x 0 ..
+plugin dir: stt_daemon.log EXISTS, stt_triggers.jsonl absent
+python processes: stt_daemon.py=0, stt_hotkey_daemon.py=0
+~/.claude/stt_hotkey.log: absent
+[exit] 0
+
+### 03-hotkey-start
+$ echo '{}' | node commands/stt-hotkey-start.cjs
+{
+  "success": true,
+  "message": "STT Hotkey Daemon gestartet",
+  "pid": 19140,
+  "model": "distil-de",
+  "language": "de",
+  "runtime_dir": "${SANDBOX}\\rt-daemons",
+  "controls": {
+    "start_recording": "${SANDBOX}\\rt-daemons\\stt_start",
+    "stop_recording": "${SANDBOX}\\rt-daemons\\stt_stop",
+    "hotkey": "F9 (falls evdev installiert)",
+    "stop_daemon": "/stt-hotkey-stop"
+  },
+  "transcript_file": "${SANDBOX}\\rt-daemons\\stt_transcript.txt"
+}
+# 8 s after /stt-hotkey-start
+runtime dir:
+  drwxr-xr-x 0 .
+  drwxr-xr-x 0 ..
+  -rw-r--r-- 5 stt_daemon.pid
+  -rw-r--r-- 98 stt_status
+stt_status:
+  {"status": "ready", "timestamp": "2026-12-04T08:44:08.677063", "pid": 19140, "model": "distil-de"}
+plugin dir: stt_daemon.log EXISTS, stt_triggers.jsonl absent
+python processes: stt_daemon.py=0, stt_hotkey_daemon.py=2
+~/.claude/stt_hotkey.log: EXISTS
+[exit] 0
+
+### 04-hotkey-status
+$ echo '{}' | node commands/stt-hotkey-status.cjs
+{
+  "success": true,
+  "daemon_running": true,
+  "pid": 19140,
+  "status": "ready",
+  "model": "distil-de",
+  "language": "de",
+  "runtime_dir": "${SANDBOX}\\rt-daemons",
+  "controls": {
+    "start_recording": "${SANDBOX}\\rt-daemons\\stt_start",
+    "stop_recording": "${SANDBOX}\\rt-daemons\\stt_stop",
+    "hotkey": "F9"
+  }
+}
+# ~/.claude/stt_hotkey.log (sandboxed HOME)
+  [2026-12-04 08:44:08] STT Hotkey Daemon gestartet (PID: 19140)
+  [2026-12-04 08:44:08] Modell: distil-de, Sprache: de
+  [2026-12-04 08:44:08] Runtime-Verzeichnis: ${SANDBOX}\rt-daemons
+  [2026-12-04 08:44:08] Steuerung:
+  [2026-12-04 08:44:08]   - File: ${SANDBOX}\rt-daemons\stt_start, ${SANDBOX}\rt-daemons\stt_stop
+  [2026-12-04 08:44:08]   - Hotkey: F9 (falls evdev verfuegbar)
+  [2026-12-04 08:44:08] evdev nicht installiert - Hotkey deaktiviert (pip install evdev)
+[exit] 0
+
+### 05-record-start
+$ echo '{"action":"start"}' | node commands/stt-record.cjs
+{
+  "success": true,
+  "message": "Aufnahme gestartet",
+  "status": "recording",
+  "hint": "Stoppe mit /stt-record {\"action\": \"stop\"}"
+}
+# 4 s after /stt-record start
+runtime dir:
+  drwxr-xr-x 0 .
+  drwxr-xr-x 0 ..
+  -rw-r--r-- 5 stt_daemon.pid
+  -rw-r--r-- 106 stt_status
+stt_status:
+  {"status": "loading_model", "timestamp": "2026-12-04T08:44:20.714124", "pid": 19140, "model": "distil-de"}
+plugin dir: stt_daemon.log EXISTS, stt_triggers.jsonl absent
+python processes: stt_daemon.py=0, stt_hotkey_daemon.py=2
+~/.claude/stt_hotkey.log: EXISTS
+[exit] 0
+
+### 06-record-get
+$ echo '{"action":"get"}' | node commands/stt-record.cjs
+{
+  "success": true,
+  "transcript": null,
+  "status": "error"
+}
+[exit] 0
+
+### 07-record-stop
+$ echo '{"action":"stop"}' | node commands/stt-record.cjs
+{
+  "success": true,
+  "message": "Keine aktive Aufnahme",
+  "status": "error"
+}
+[exit] 0
+
+### 08-hotkey-stop
+$ echo '{}' | node commands/stt-hotkey-stop.cjs
+{
+  "success": true,
+  "message": "STT Hotkey Daemon gestoppt (PID: 19140)"
+}
+# after /stt-hotkey-stop
+runtime dir:
+  drwxr-xr-x 0 .
+  drwxr-xr-x 0 ..
+  -rw-r--r-- 142 stt_status
+stt_status:
+  {"status": "error", "timestamp": "2026-12-04T08:44:26.292539", "pid": 19140, "model": "distil-de", "message": "sounddevice nicht installiert"}
+plugin dir: stt_daemon.log EXISTS, stt_triggers.jsonl absent
+python processes: stt_daemon.py=0, stt_hotkey_daemon.py=0
+~/.claude/stt_hotkey.log: EXISTS
+[exit] 0
+
+### 09-hotkey-status-stopped
+$ echo '{}' | node commands/stt-hotkey-status.cjs
+{
+  "success": true,
+  "daemon_running": false,
+  "pid": null,
+  "status": "not_running",
+  "model": "distil-de",
+  "language": "de",
+  "runtime_dir": "${SANDBOX}\\rt-daemons",
+  "hint": "Starte Daemon mit /stt-hotkey-start"
+}
+[exit] 0

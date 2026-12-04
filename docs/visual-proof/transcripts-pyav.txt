@@ -1,0 +1,15 @@
+### pyav-proof
+python 3.12.13
+faster-whisper 1.2.1
+av 19.0.2
+ctranslate2 4.9.1
+decode_audio raised:
+Traceback (most recent call last):
+  File "<proof>\tools\pyav-proof.py", line 14, in <module>
+    faster_whisper.decode_audio(sys.argv[1])
+  File "<proof>\venv\Lib\site-packages\faster_whisper\audio.py", line 46, in decode_audio
+    with av.open(input_file, mode="r", metadata_errors="ignore") as container:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "av/container/core.py", line 479, in av.container.core.open
+    def open(
+TypeError: open() got an unexpected keyword argument 'metadata_errors'

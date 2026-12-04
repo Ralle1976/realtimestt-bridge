@@ -1,0 +1,81 @@
+# Capture 2026-12-04. Windows 11, CPU only (AMD Ryzen 5 5500U, 6 cores / 12 threads, 19 GB RAM).
+# Python 3.12.13, faster-whisper 1.2.1, ctranslate2 4.9.1, av 19.0.2, pyaudio 0.2.14, Node 26.
+# The recording is replaced: a WAV file synthesized from the sentence below is returned by the
+# recording function. The capture driver loads stt_fast_local.py, swaps record_audio for a function
+# that returns this file and calls main(). The recording itself (microphone, PyAudio) never ran;
+# decoding and transcribing are the product's code.
+#   German input  (8.7 s): "Dies ist ein Test der Spracherkennung. Das Wetter ist heute schön, und ich diktiere diesen Satz für die Transkription."
+#   English input (8.0 s): "This is a test of the speech recognition. The weather is nice today, and I am dictating this sentence for the transcription."
+# Tree: the files of this branch, captured before they were committed. Model cache emptied for the
+# recommended model before the capture.
+# Local paths and names are replaced: <plugin> = checkout, <proof> = capture folder, ~ = profile folder, ${SANDBOX} = redirected profile, config and runtime folder, <user> = account name.
+
+### 01-tiny-de-cold
+$ echo '{"language":"de","model":"tiny"}' | node commands/stt-once.cjs   # microphone replaced by the synthesized file de.wav
+{
+  "success": true,
+  "transcript": "Dies ist ein Test der Spracherkennung. Das Wetter ist heute schön und ich dictiere diesen Satz für die Transcription.",
+  "provider": "faster-whisper",
+  "processing_time": 0.94,
+  "model": "tiny"
+}
+[stderr] STT Provider: fast (stt_fast_local.py)
+[exit] exit=0 wall=3.0s
+
+### 09-distil-de-first-use
+$ echo '{"language":"de","model":"distil-de"}' | node commands/stt-once.cjs   # microphone replaced by the synthesized file de.wav
+{
+  "success": false,
+  "error_type": "timeout",
+  "message": "Recording/transcription timed out.",
+  "retryable": false,
+  "provider": "fast"
+}
+[stderr] STT Provider: fast (stt_fast_local.py)
+[exit] exit=1 wall=180.2s
+
+### 10-download-distil-de
+$ echo '{"action":"download","model":"distil-de"}' | node commands/stt-models.cjs
+{
+  "success": true,
+  "message": "Model 'distil-de' downloaded successfully."
+}
+[stderr] Downloading model 'distil-de' (1.6 GB)...
+[stderr] This may take a few minutes depending on your connection.
+[stderr] 
+[stderr] <proof>\venv\Lib\site-packages\huggingface_hub\file_download.py:150: UserWarning: `huggingface_hub` cache-system uses symlinks by default to efficiently store duplicated files but your machine does not support them in <proof>\hf\hub. Caching files will still work but in a degraded version that might require more space on your disk. This warning can be disabled by setting the `HF_HUB_DISABLE_SYMLINKS_WARNING` environment variable. For more details, see https://huggingface.co/docs/huggingface_hub/how-to-cache#limitations.
+[stderr] To support symlinks on Windows, you either need to activate Developer Mode or to run Python as an administrator. In order to activate developer mode, see this article: https://docs.microsoft.com/en-us/windows/apps/get-started/enable-your-device-for-development
+[stderr]   warnings.warn(message)
+[stderr] <proof>\venv\Lib\site-packages\huggingface_hub\file_download.py:150: UserWarning: `huggingface_hub` cache-system uses symlinks by default to efficiently store duplicated files but your machine does not support them in <proof>\hf\hub\models--mobiuslabsgmbh--faster-whisper-large-v3-turbo. Caching files will still work but in a degraded version that might require more space on your disk. This warning can be disabled by setting the `HF_HUB_DISABLE_SYMLINKS_WARNING` environment variable. For more details, see https://huggingface.co/docs/huggingface_hub/how-to-cache#limitations.
+[stderr] To support symlinks on Windows, you either need to activate Developer Mode or to run Python as an administrator. In order to activate developer mode, see this article: https://docs.microsoft.com/en-us/windows/apps/get-started/enable-your-device-for-development
+[stderr]   warnings.warn(message)
+[stderr] Download complete!
+[exit] exit=0 wall=262.6s
+
+### 11-distil-de-warm
+$ echo '{"language":"de","model":"distil-de"}' | node commands/stt-once.cjs   # microphone replaced by the synthesized file de.wav
+{
+  "success": true,
+  "transcript": "Dies ist ein Test der Spracherkennung. Das Wetter ist heute schön und ich diktiere diesen Satz für die Transkription.",
+  "provider": "faster-whisper",
+  "processing_time": 16.1,
+  "model": "distil-de"
+}
+[stderr] STT Provider: fast (stt_fast_local.py)
+[exit] exit=0 wall=22.3s
+
+### after-09
+after the wrapper returned from run 09:
+model cache:
+  model.bin:  
+  unfinished: 866307174 bytes
+
+### after-10
+after /stt-models download:
+  model.bin:  1617884929 bytes
+  unfinished: 866307174 bytes
+
+### during-09
+40 s into run 09, while the wrapper waits:
+python PID 45840, parent 28592 (node.exe)
+python PID 16184, parent 45840 (python.exe)

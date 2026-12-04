@@ -1,0 +1,207 @@
+# Capture 2026-12-04. Windows 11, CPU only (AMD Ryzen 5 5500U, 6 cores / 12 threads, 19 GB RAM).
+# Python 3.12.13, faster-whisper 1.2.1, ctranslate2 4.9.1, av 19.0.2, pyaudio 0.2.14, Node 26.
+# The recording is replaced: a WAV file synthesized from the sentence below is returned by the
+# recording function. The capture driver loads stt_fast_local.py, swaps record_audio for a function
+# that returns this file and calls main(). The recording itself (microphone, PyAudio) never ran;
+# decoding and transcribing are the product's code.
+#   German input  (8.7 s): "Dies ist ein Test der Spracherkennung. Das Wetter ist heute schön, und ich diktiere diesen Satz für die Transkription."
+#   English input (8.0 s): "This is a test of the speech recognition. The weather is nice today, and I am dictating this sentence for the transcription."
+# Tree: commit b6b930f, unmodified (separate worktree). Interpreter as in the README install line.
+# Local paths and names are replaced: <plugin> = checkout, <proof> = capture folder, ~ = profile folder, ${SANDBOX} = redirected profile, config and runtime folder, <user> = account name.
+
+### 01-tiny-de-cold
+$ echo '{"language":"de","model":"tiny"}' | node commands/stt-once.cjs   # microphone replaced by the synthesized file de.wav
+{
+  "success": false,
+  "error_type": "transcription_error",
+  "message": "Transcription failed: open() got an unexpected keyword argument 'metadata_errors'",
+  "retryable": false,
+  "provider": "fast"
+}
+[stderr] STT Provider: fast (stt_fast_local.py)
+[exit] exit=1 wall=2.3s
+
+### 02-tiny-de-warm
+$ echo '{"language":"de","model":"tiny"}' | node commands/stt-once.cjs   # microphone replaced by the synthesized file de.wav
+{
+  "success": false,
+  "error_type": "transcription_error",
+  "message": "Transcription failed: open() got an unexpected keyword argument 'metadata_errors'",
+  "retryable": false,
+  "provider": "fast"
+}
+[stderr] STT Provider: fast (stt_fast_local.py)
+[exit] exit=1 wall=2.2s
+
+### 03-tiny-en-autodetect
+$ echo '{"model":"tiny"}' | node commands/stt-once.cjs   # microphone replaced by the synthesized file en.wav
+{
+  "success": false,
+  "error_type": "transcription_error",
+  "message": "Transcription failed: open() got an unexpected keyword argument 'metadata_errors'",
+  "retryable": false,
+  "provider": "fast"
+}
+[stderr] STT Provider: fast (stt_fast_local.py)
+[exit] exit=1 wall=2.1s
+
+### 04-tiny-de-autodetect
+$ echo '{"model":"tiny"}' | node commands/stt-once.cjs   # microphone replaced by the synthesized file de.wav
+{
+  "success": false,
+  "error_type": "transcription_error",
+  "message": "Transcription failed: open() got an unexpected keyword argument 'metadata_errors'",
+  "retryable": false,
+  "provider": "fast"
+}
+[stderr] STT Provider: fast (stt_fast_local.py)
+[exit] exit=1 wall=2.1s
+
+### 05-base-de
+$ echo '{"language":"de","model":"base"}' | node commands/stt-once.cjs   # microphone replaced by the synthesized file de.wav
+{
+  "success": false,
+  "error_type": "transcription_error",
+  "message": "Transcription failed: open() got an unexpected keyword argument 'metadata_errors'",
+  "retryable": false,
+  "provider": "fast"
+}
+[stderr] STT Provider: fast (stt_fast_local.py)
+[exit] exit=1 wall=2.3s
+
+### 06-select-base
+$ echo '{"action":"select","model":"base"}' | node commands/stt-models.cjs
+{
+  "success": true,
+  "message": "Modell 'base' wurde ausgewahlt und ist jetzt aktiv.",
+  "model": "base",
+  "info": {
+    "size": "142 MB",
+    "speed": "~4-6s",
+    "description": "Good balance"
+  }
+}
+[exit] exit=0 wall=0.2s
+
+### 07-default-after-select
+$ echo '{"language":"de"}' | node commands/stt-once.cjs   # microphone replaced by the synthesized file de.wav
+{
+  "success": false,
+  "error_type": "transcription_error",
+  "message": "Transcription failed: open() got an unexpected keyword argument 'metadata_errors'",
+  "retryable": false,
+  "provider": "fast"
+}
+[stderr] STT Provider: fast (stt_fast_local.py)
+[exit] exit=1 wall=2.1s
+
+### 08-madeup-model
+$ echo '{"language":"de","model":"made-up"}' | node commands/stt-once.cjs   # microphone replaced by the synthesized file de.wav
+{
+  "success": false,
+  "error_type": "invalid_model",
+  "message": "Invalid model 'made-up'. Use: tiny, base, small, medium, large-v3, distil-de, distil-en, distil-large, turbo",
+  "retryable": false,
+  "provider": "fast"
+}
+[stderr] STT Provider: fast (stt_fast_local.py)
+[exit] exit=1 wall=1.0s
+
+### 11-distil-de-warm
+$ echo '{"language":"de","model":"distil-de"}' | node commands/stt-once.cjs   # microphone replaced by the synthesized file de.wav
+{
+  "success": false,
+  "error_type": "transcription_error",
+  "message": "Transcription failed: open() got an unexpected keyword argument 'metadata_errors'",
+  "retryable": false,
+  "provider": "fast"
+}
+[stderr] STT Provider: fast (stt_fast_local.py)
+[exit] exit=1 wall=6.1s
+
+### 12-distil-de-en
+$ echo '{"model":"distil-de"}' | node commands/stt-once.cjs   # microphone replaced by the synthesized file en.wav
+{
+  "success": false,
+  "error_type": "transcription_error",
+  "message": "Transcription failed: open() got an unexpected keyword argument 'metadata_errors'",
+  "retryable": false,
+  "provider": "fast"
+}
+[stderr] STT Provider: fast (stt_fast_local.py)
+[exit] exit=1 wall=6.0s
+
+### 13-models-status
+$ echo '{"action":"status"}' | node commands/stt-models.cjs
+{
+  "success": true,
+  "selectedModel": "base",
+  "totalModels": 8,
+  "downloadedModels": 3,
+  "models": {
+    "tiny": {
+      "downloaded": true,
+      "selected": false,
+      "size": "39 MB",
+      "description": "Fastest, basic quality",
+      "hfId": "tiny",
+      "speed": "~2-3s"
+    },
+    "base": {
+      "downloaded": true,
+      "selected": true,
+      "size": "142 MB",
+      "description": "Good balance",
+      "hfId": "base",
+      "speed": "~4-6s"
+    },
+    "small": {
+      "downloaded": false,
+      "selected": false,
+      "size": "466 MB",
+      "description": "Better quality",
+      "hfId": "small",
+      "speed": "~10-15s"
+    },
+    "medium": {
+      "downloaded": false,
+      "selected": false,
+      "size": "1.5 GB",
+      "description": "High quality",
+      "hfId": "medium",
+      "speed": "~20-30s"
+    },
+    "large-v3": {
+      "downloaded": false,
+      "selected": false,
+      "size": "3.1 GB",
+      "description": "Best quality (slow on CPU)",
+      "hfId": "large-v3",
+      "speed": "~40-60s"
+    },
+    "distil-de": {
+      "downloaded": true,
+      "selected": false,
+      "size": "1.6 GB",
+      "description": "BEST for German! Turbo-optimiert, 8x schneller",
+      "hfId": "large-v3-turbo",
+      "speed": "~0.5-1s",
+      "recommended": true
+    },
+    "distil-en": {
+      "downloaded": false,
+      "selected": false,
+      "size": "1.5 GB",
+      "description": "BEST for English! 6x faster than large",
+      "hfId": "distil-large-v3",
+      "speed": "~0.5-1s"
+    },
+    "distil-large": {
+      "downloaded": false,
+      "selected": false,
+      "size": "1.5 GB",
+      "description": "Multilingual distilled model",
+      "hfId": "distil-large-v3",
+      "speed": "~0.5-1s"
+... (3 more lines)
+[exit] exit=0 wall=0.3s
