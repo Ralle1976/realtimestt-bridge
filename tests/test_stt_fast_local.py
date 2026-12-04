@@ -169,6 +169,10 @@ def test_missing_packages_are_named(monkeypatch, missing):
     assert result["retryable"] is False
     assert f"Missing packages: {', '.join(packages)}." in result["message"]
     assert f"pip install {' '.join(packages)}" in result["message"]
+    # The wrapper resolves python from PATH; the hint must name the interpreter
+    # it actually runs, or the user installs into another environment again.
+    assert sys.executable in result["message"]
+    assert "STT_PYTHON" in result["message"]
 
 
 def test_dependencies_present(monkeypatch):

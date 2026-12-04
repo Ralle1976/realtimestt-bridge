@@ -30,7 +30,12 @@ import time
 import wave
 from pathlib import Path
 
-from stt_common import calculate_rms, parse_positive_float_env, validate_language
+from stt_common import (
+    calculate_rms,
+    missing_dependency_message,
+    parse_positive_float_env,
+    validate_language,
+)
 
 # Audio recording parameters
 CHUNK = 1024
@@ -59,10 +64,7 @@ def check_dependencies():
         return {
             "success": False,
             "error": "missing_dependencies",
-            "message": (
-                f"Missing packages: {', '.join(missing)}. "
-                f"Install with: pip install {' '.join(missing)}"
-            ),
+            "message": missing_dependency_message(missing),
             "retryable": False
         }
 

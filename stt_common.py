@@ -245,6 +245,24 @@ def safe_terminate_process(pid: int) -> bool:
         return False
 
 
+def missing_dependency_message(missing: list) -> str:
+    """Build the missing-package answer, naming the interpreter it applies to.
+
+    The wrappers resolve `python`/`python3` from PATH, which is not necessarily
+    the interpreter the user installed into. A bare "pip install" line then
+    sends the user to another environment and the command keeps reporting the
+    same package as missing. The absolute interpreter path plus the STT_PYTHON
+    override makes the failure fixable.
+    """
+    packages = " ".join(missing)
+    return (
+        f"Missing packages: {', '.join(missing)}. "
+        f'Install with: "{sys.executable}" -m pip install {packages} '
+        f"(interpreter: {sys.executable}). "
+        "If they are installed in another Python, set STT_PYTHON to that interpreter."
+    )
+
+
 def calculate_rms(data: bytes) -> float:
     """Compute RMS amplitude for 16-bit signed PCM audio bytes safely."""
     sample_count = len(data) // 2

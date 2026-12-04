@@ -174,6 +174,8 @@ def test_missing_packages_are_named(monkeypatch, missing):
     assert result["retryable"] is False
     assert f"Missing packages: {', '.join(missing)}." in result["message"]
     assert f"pip install {' '.join(missing)}" in result["message"]
+    assert sys.executable in result["message"]
+    assert "STT_PYTHON" in result["message"]
 
 
 def test_records_from_default_input_device(monkeypatch):

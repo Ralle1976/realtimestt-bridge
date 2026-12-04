@@ -46,6 +46,35 @@ function getStatus(statusFile) {
   return { status: "not_running" };
 }
 
+/**
+ * The daemon's own answer to "can I record?".
+ *
+ * A daemon that runs but cannot record (missing package, model not
+ * downloaded) used to be reported as a plain success by this wrapper: the
+ * reason was only in the status file, and only /stt-hotkey-status read it.
+ */
+function readDaemonStatus(statusFile, pid) {
+  const status = getStatus(statusFile);
+  if (status.pid !== pid) {
+    return { status: "starting" };
+  }
+  return status;
+}
+
+function statusFields(status) {
+  const fields = {
+    status: status.status || "starting",
+    ready: status.status === "ready"
+  };
+  if (status.message) {
+    fields.status_message = status.message;
+  }
+  if (status.model) {
+    fields.model = status.model;
+  }
+  return fields;
+}
+
 function buildControls(paths, pid) {
   const controls = {
     start_recording: paths.startTrigger,
@@ -88,13 +117,13 @@ async function main() {
   // Check if already running
   const existingPid = isDaemonRunning(paths.pidFile);
   if (existingPid) {
-    const status = getStatus(paths.statusFile);
+    const status = readDaemonStatus(paths.statusFile, existingPid);
     finish({
       success: true,
       message: "STT Hotkey Daemon laeuft bereits",
       already_running: true,
       pid: existingPid,
-      status: status.status || "ready",
+      ...statusFields(status),
       runtime_dir: paths.runtimeDir,
       transcript_file: paths.transcriptFile,
       controls: buildControls(paths, existingPid)
@@ -169,11 +198,13 @@ async function main() {
   const pid = isDaemonRunning(paths.pidFile);
 
   if (pid) {
+    const status = readDaemonStatus(paths.statusFile, pid);
     finish({
       success: true,
       message: "STT Hotkey Daemon gestartet",
       pid: pid,
-      model: modelCheck.value,
+      ...statusFields(status),
+      model: status.model || modelCheck.value,
       language: langCheck.value || "de",
       runtime_dir: paths.runtimeDir,
       controls: buildControls(paths, pid),

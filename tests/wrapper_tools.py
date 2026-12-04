@@ -92,6 +92,16 @@ def start_daemon():
             os._exit(0)
     (runtime / "stt_daemon.pid").write_text(str(pid))
     print(json.dumps({"success": True, "message": "STT Hotkey Daemon gestartet"}))
+    return pid
+
+
+def write_status(pid, status, message=None, model="tiny"):
+    """Write the status file the real daemon leaves for the wrappers."""
+    runtime = Path(os.environ.get("STT_RUNTIME_DIR") or ".")
+    data = {"status": status, "pid": pid, "model": model}
+    if message:
+        data["message"] = message
+    (runtime / "stt_status").write_text(json.dumps(data))
 
 
 def main():
@@ -123,6 +133,12 @@ def main():
         download(sys.stdin.read())
     elif mode == "daemon-hangs" and argv[1:] == ["start"]:
         start_daemon()
+    elif mode == "daemon-degraded" and argv[1:] == ["start"]:
+        # Runs, but cannot record: the real daemon reports that in its status.
+        pid = start_daemon()
+        write_status(pid, "error", "Fehlende Pakete: sounddevice")
+    elif mode == "daemon-ready" and argv[1:] == ["start"]:
+        write_status(start_daemon(), "ready")
     elif mode == "daemon-runs":
         time.sleep(30)
     elif mode == "fail":

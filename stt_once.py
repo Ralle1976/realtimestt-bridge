@@ -14,8 +14,9 @@ def main():
             "success": False,
             "error": "import_failed",
             "message": (
-                "Failed to import RealtimeSTT. Install it with `pip install RealtimeSTT` "
-                "in the same environment where Claude runs this plugin."
+                f'Failed to import RealtimeSTT. Install it with "{sys.executable}" '
+                f"-m pip install RealtimeSTT (interpreter: {sys.executable}). "
+                "If it is installed in another Python, set STT_PYTHON to that interpreter."
             ),
             "details": str(exc),
         }

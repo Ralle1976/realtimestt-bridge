@@ -38,7 +38,12 @@ import sys
 import time
 import wave
 
-from stt_common import calculate_rms, parse_positive_float_env, validate_language
+from stt_common import (
+    calculate_rms,
+    missing_dependency_message,
+    parse_positive_float_env,
+    validate_language,
+)
 from stt_model_cache import check_model_downloaded, resolve_model
 
 # Audio recording parameters
@@ -65,11 +70,10 @@ def check_dependencies():
         missing.append("faster-whisper")
 
     if missing:
-        install_cmd = f"pip install {' '.join(missing)}"
         return {
             "success": False,
             "error": "missing_dependencies",
-            "message": f"Missing packages: {', '.join(missing)}. Install with: {install_cmd}",
+            "message": missing_dependency_message(missing),
             "retryable": False
         }
 

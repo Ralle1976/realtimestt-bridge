@@ -154,8 +154,13 @@ One rule for every command: the exit code follows the `success` field.
 |-----------|-----------|-----------|
 | The action was carried out | `true` | 0 |
 | Nothing to stop (stop/disarm) | `true` | 0 |
-| Already running (start/arm) | `false` | 1 |
+| `/stt-hotkey-start` when the daemon runs | `true` | 0 |
+| `/stt-arm` when a daemon is already armed | `false` | 1 |
 | Missing package, bad input, IO error | `false` | 1 |
+
+`/stt-hotkey-start` is idempotent: it answers with the running daemon, its
+`status`, `ready` flag and, when the daemon cannot record, the reason in
+`status_message`. `/stt-arm` refuses a second arming instead.
 
 ## Installation
 
@@ -180,6 +185,21 @@ ln -sf "$PWD"/commands/stt-once.md ~/.claude/commands/stt-once.md
 ln -sf "$PWD"/commands/stt-arm.md ~/.claude/commands/stt-arm.md
 ln -sf "$PWD"/commands/stt-disarm.md ~/.claude/commands/stt-disarm.md
 ```
+
+### Which Python the commands use
+
+The commands start the first `python` (Windows) or `python3` (Linux/macOS) on
+`PATH`. If the packages live in another interpreter - a virtual environment,
+for example - point the commands at it:
+
+```bash
+export STT_PYTHON="<venv>/bin/python"          # Linux/macOS
+set STT_PYTHON=<venv>\Scripts\python.exe       # Windows (cmd)
+```
+
+A missing-package answer names the interpreter it used and the exact install
+command for that interpreter. Without the override, `pip install` in a
+different environment leaves the command reporting the same package.
 
 ### Linux/WSL Dependencies
 
@@ -230,7 +250,7 @@ use.
 | Error Type | Meaning | Action |
 |------------|---------|--------|
 | no_speech | No voice detected | Speak louder, check microphone |
-| missing_dependencies | Package not installed | `pip install <package>` |
+| missing_dependencies | Package not installed in the interpreter the command runs | Use the install command from the message, or set `STT_PYTHON` |
 | model_not_downloaded | Model not in the cache | `/stt-models {"action": "download", "model": "<name>"}` |
 | timeout | Recording too long | Reduce max_seconds |
 | audio_error | Microphone issue | Check audio devices |
