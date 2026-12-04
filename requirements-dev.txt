@@ -1,0 +1,5 @@
+# Development-only tooling for the lint and test gate (see CONTRIBUTING.md).
+pytest>=8,<10
+ruff>=0.17,<0.18
+# stt_fast_local hands decoded samples to faster-whisper; the tests check those samples.
+numpy>=2,<3

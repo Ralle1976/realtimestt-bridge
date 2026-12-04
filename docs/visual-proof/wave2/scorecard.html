@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Wave 2 verification - realtimestt-bridge</title>
+<style>
+  :root {
+    --bg: #0e1116;
+    --panel: #161b22;
+    --line: #2a3038;
+    --text: #e6edf3;
+    --muted: #9aa4b2;
+    --pass: #3fb950;
+    --fail: #f85149;
+    --warn: #d29922;
+    --accent: #58a6ff;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 32px 40px 48px;
+    background: var(--bg);
+    color: var(--text);
+    font-family: "Segoe UI", system-ui, sans-serif;
+    font-size: 15px;
+    line-height: 1.45;
+  }
+  h1 { font-size: 26px; margin: 0 0 4px; letter-spacing: -0.2px; }
+  .sub { color: var(--muted); font-size: 13px; margin-bottom: 24px; }
+  h2 { font-size: 16px; margin: 28px 0 10px; color: var(--accent); font-weight: 600; }
+  .verdict {
+    display: flex; gap: 18px; align-items: center;
+    padding: 16px 20px; border: 1px solid var(--line); border-radius: 10px;
+    background: linear-gradient(180deg, #16261a, #141a1f);
+  }
+  .verdict .badge {
+    font-size: 13px; font-weight: 700; letter-spacing: .6px;
+    color: #0d1117; background: var(--pass); border-radius: 999px;
+    padding: 6px 14px; white-space: nowrap;
+  }
+  .verdict p { margin: 0; color: var(--text); }
+  .verdict small { color: var(--muted); display: block; margin-top: 4px; }
+  table { width: 100%; border-collapse: collapse; margin: 6px 0 4px; font-size: 13.5px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .4px; }
+  td.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  code, .mono { font-family: Consolas, "Cascadia Mono", monospace; font-size: 12.5px; }
+  .ok { color: var(--pass); font-weight: 600; }
+  .no { color: var(--fail); font-weight: 600; }
+  .mut { color: var(--muted); }
+  .arrow { color: var(--muted); padding: 0 6px; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; }
+  .card { border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; background: var(--panel); }
+  .card h3 { margin: 0 0 8px; font-size: 13px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .4px; }
+  .card ul { margin: 0; padding-left: 18px; }
+  .card li { margin: 4px 0; }
+  .foot { margin-top: 26px; color: var(--muted); font-size: 12px; border-top: 1px solid var(--line); padding-top: 12px; }
+</style>
+</head>
+<body>
+
+<h1>Wave 2 verification: realtimestt-bridge</h1>
+<div class="sub">
+  Branch <span class="mono">fleet/job-mx8ymcez-25b65e</span> &middot; 2026-12-04 &middot;
+  Windows 11, CPU only (Ryzen 5 5500U) &middot; Python 3.12.13, faster-whisper 1.2.1, Node 26.13.1
+</div>
+
+<div class="verdict">
+  <span class="badge">ACCEPT &middot; TESTED SCOPE</span>
+  <p>
+    Seven blockers closed, all four gates green, and every command was run for
+    real against a downloaded model.
+    <small>Not covered: Linux/macOS, a real microphone, a running host for the slash commands, the cloud/gemini/local providers.</small>
+  </p>
+</div>
+
+<h2>Gates</h2>
+<table>
+  <tr><th>Gate</th><th>Command</th><th>Result</th></tr>
+  <tr><td>Lint</td><td class="mono">python -m ruff check .</td><td class="ok">All checks passed</td></tr>
+  <tr><td>Python suite</td><td class="mono">python -m pytest -q</td><td class="ok">613 passed, 2 skipped</td></tr>
+  <tr><td>Node wrappers</td><td class="mono">node --test tests/commands.test.cjs</td><td class="ok">9 passed, 0 failed</td></tr>
+  <tr><td>Zero-leak</td><td class="mono">python scripts/check_public_hygiene.py</td><td class="ok">0 findings across 115 files</td></tr>
+</table>
+<div class="mut" style="font-size:12.5px">The two skips are symlink tests: this Windows profile may not create symlinks.</div>
+
+<h2>Buyer-veto blockers, before and after</h2>
+<table>
+  <tr><th>#</th><th>Blocker before</th><th>After</th></tr>
+  <tr>
+    <td class="num">1</td>
+    <td>Manifest offered <span class="mono">commands</span> as objects with <span class="mono">input_schema</span>; the host documents paths to <span class="mono">.md</span> files. A plugin install carried no commands.</td>
+    <td><span class="mono">commands: ["./commands/"]</span>, eight <span class="mono">.md</span> slash commands, <span class="mono">agents: ["./agents/stt-agent.md"]</span>; a test enforces the documented shape.</td>
+  </tr>
+  <tr>
+    <td class="num">2</td>
+    <td><span class="mono">distil-de</span> announced as a German-only distilled model, "8x faster", "~0.5-1s".</td>
+    <td>Named for what it is: multilingual <span class="mono">large-v3-turbo</span>; measured <b>15.9 s</b> for 10.9 s of audio on a CPU.</td>
+  </tr>
+  <tr>
+    <td class="num">3</td>
+    <td>Recommendation pointed at the 1.6 GB / ~16 s model while every entry point defaulted to <span class="mono">tiny</span>.</td>
+    <td><span class="mono">tiny</span> is the recommendation in the manifest, both catalogs and the docs; the default and the recommendation agree.</td>
+  </tr>
+  <tr>
+    <td class="num">4</td>
+    <td><span class="mono">success: false</span> with exit code 0 (<span class="mono">/stt-models</span>, <span class="mono">/stt-disarm</span>, <span class="mono">/stt-hotkey-stop</span>).</td>
+    <td>One rule: exit 0 if and only if <span class="mono">success</span> is true. Stopping what is not running is a success; arming an armed daemon is not. A test covers ten invocations.</td>
+  </tr>
+  <tr>
+    <td class="num">5</td>
+    <td><span class="mono">/stt-arm</span> without <span class="mono">RealtimeSTT</span> died in the background: "exit code 0, see the log".</td>
+    <td>Precheck answers <span class="mono">missing_dependencies</span> with the package and <span class="mono">pip install RealtimeSTT</span>, exit 1.</td>
+  </tr>
+  <tr>
+    <td class="num">6</td>
+    <td><span class="mono">/stt-hotkey-status</span> showed <span class="mono">status: error</span> but dropped the reason.</td>
+    <td>Passes the daemon's message through: <span class="mono">"Fehlende Pakete: sounddevice"</span>.</td>
+  </tr>
+  <tr>
+    <td class="num">7</td>
+    <td><span class="mono">stt_hotkey_daemon.py</span> 575 lines, over the project's 500-line limit.</td>
+    <td>455 lines; the recording engine moved to <span class="mono">stt_hotkey_recorder.py</span>.</td>
+  </tr>
+</table>
+
+<h2>Real CLI end-to-end</h2>
+<table>
+  <tr><th>Case</th><th>Observed</th><th>Exit</th></tr>
+  <tr><td>Download <span class="mono">tiny</span>, empty cache</td><td>75 MB in 26.3 s, <span class="mono">"downloaded successfully"</span></td><td class="num ok">0</td></tr>
+  <tr><td><span class="mono">/stt-once</span> German, tiny</td><td class="mono">"Dies ist ein Test der Spracherkennung. Das Wetter ist heute schön und ich dictiere diesen Satz für die Transcription." &middot; 1.32 s</td><td class="num ok">0</td></tr>
+  <tr><td><span class="mono">/stt-once</span> English, tiny</td><td class="mono">"This is a test of the speech recognition. The weather is nice today, and I am dictating this sentence for the transcription." &middot; 2.48 s</td><td class="num ok">0</td></tr>
+  <tr><td>Select <span class="mono">tiny</span>, then <span class="mono">/stt-once</span> without a model</td><td>transcribes with <span class="mono">tiny</span>: the selection is read</td><td class="num ok">0</td></tr>
+  <tr><td><span class="mono">/stt-once</span> with <span class="mono">base</span>, not downloaded</td><td><span class="mono">model_not_downloaded</span> plus the download command, before the microphone</td><td class="num no">1</td></tr>
+  <tr><td>Invalid provider / invalid model name</td><td>rejected before recording</td><td class="num no">1</td></tr>
+  <tr><td><span class="mono">/stt-models</span> invalid action</td><td><span class="mono">invalid_action</span></td><td class="num no">1</td></tr>
+  <tr><td><span class="mono">/stt-disarm</span>, <span class="mono">/stt-hotkey-stop</span> with nothing running</td><td><span class="mono">success: true</span>, "nothing to disarm" / "läuft nicht"</td><td class="num ok">0</td></tr>
+  <tr><td>Hotkey start &rarr; status &rarr; stop</td><td>started (PID), status <span class="mono">error: Fehlende Pakete: sounddevice</span>, stopped</td><td class="num ok">0</td></tr>
+  <tr><td><span class="mono">/stt-arm</span> without <span class="mono">RealtimeSTT</span></td><td><span class="mono">missing_dependencies: RealtimeSTT</span> + install command</td><td class="num no">1</td></tr>
+</table>
+
+<div class="two" style="margin-top:26px">
+  <div class="card">
+    <h3>How it was measured</h3>
+    <ul>
+      <li>Commands started the way the <span class="mono">.md</span> commands start them: the wrapper, JSON on stdin.</li>
+      <li>Only the microphone replaced: a driver imports the real provider, swaps <span class="mono">record_audio</span> for a WAV synthesized with Windows SAPI, calls <span class="mono">main()</span>.</li>
+      <li>Profile, config, runtime and model cache redirected; no user state touched.</li>
+      <li>Raw captures: <span class="mono">transcripts-cli.txt</span>, <span class="mono">transcripts-first-use.txt</span>, <span class="mono">transcripts-gates.txt</span>.</li>
+    </ul>
+  </div>
+  <div class="card">
+    <h3>Open, not hidden</h3>
+    <ul>
+      <li>No Linux/macOS run; the tests are platform-neutral but only Windows was executed.</li>
+      <li>No real microphone and no human speech: the WAV is synthesized.</li>
+      <li>No running host: the slash commands were not invoked as <span class="mono">/stt-once</span> in a host; the manifest and the <span class="mono">.md</span> files are checked, not executed there.</li>
+      <li><span class="mono">cloud</span>, <span class="mono">gemini</span> and <span class="mono">local</span> providers not exercised.</li>
+      <li>The 1.6 GB <span class="mono">distil-de</span> download was not repeated; its timing is the Wave 1 measurement, reproduced by 10.9 s of audio.</li>
+    </ul>
+  </div>
+</div>
+
+<div class="foot">
+  Rendered from the repository's HTML with a headless Chromium; the numbers are the captured output, not typed by hand.
+  Zero-leak gate: 0 findings in the committed tree.
+</div>
+
+</body>
+</html>

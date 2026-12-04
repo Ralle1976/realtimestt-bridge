@@ -71,7 +71,7 @@ FORBIDDEN_FILENAMES = {
     "id_ecdsa",
 }
 
-FORBIDDEN_KEY_EXTENSIONS = {".pem", ".key", ".p12", ".pfx"}
+FORBIDDEN_KEY_EXTENSIONS = {".pem", ".key", ".p12", ".pfx", ".ppk"}
 
 ALLOWED_PLACEHOLDER_USERS = {
     "app",
@@ -108,9 +108,9 @@ ALLOWED_EXAMPLE_IPS = {
 
 # Build sensitive markers indirectly so this script never self-matches.
 PRIV_KEY_RX = re.compile(
-    r"-----BEGIN " + r"(?:RSA |EC |DSA |OPENSSH )?PRIVATE KEY-----"
+    r"-----BEGIN " + r"(?:RSA |EC |DSA |OPENSSH |ENCRYPTED )?PRIVATE KEY-----"
 )
-CO_AUTHOR_RX = re.compile(r"^\s*Co-Authored-" + r"By:\s+", re.IGNORECASE)
+CO_AUTHOR_RX = re.compile(r"^\s*Co-Authored-" + r"By:\s*", re.IGNORECASE)
 
 SECRET_PATTERNS = [
     ("github-token", re.compile(r"\b(?:ghp|gho|ghu|ghs)_[A-Za-z0-9]{20,}\b")),
@@ -161,10 +161,15 @@ def list_working_tree_files(root: pathlib.Path) -> list[pathlib.Path]:
                 files.append(p)
         return sorted(files)
     except Exception:
-        skip_dirs = {".git", "node_modules", ".venv", "venv", "__pycache__"}
+        # Without git there are no ignore rules: leave out what .gitignore keeps out
+        skip_dirs = {
+            ".git", "node_modules", ".venv", "venv", "__pycache__", ".pytest_cache", ".ruff_cache",
+        }
         files = []
         for p in sorted(root.rglob("*")):
-            if any(part in skip_dirs for part in p.parts):
+            # Only names below the root count: a checkout under a directory
+            # called "venv" must not hide every file
+            if any(part in skip_dirs for part in p.relative_to(root).parts):
                 continue
             if p.is_file() and not p.is_symlink():
                 files.append(p)
@@ -184,15 +189,24 @@ def load_extra_denylist() -> list[tuple[str, re.Pattern[str]]]:
         )
         sys.exit(2)
     rules: list[tuple[str, re.Pattern[str]]] = []
+    # utf-8-sig: a byte order mark must not hide the first character of a line
     for idx, raw_line in enumerate(
-        denylist_path.read_text(encoding="utf-8", errors="ignore").splitlines(), 1
+        denylist_path.read_text(encoding="utf-8-sig", errors="ignore").splitlines(), 1
     ):
         entry = raw_line.strip()
         if not entry or entry.startswith("#"):
             continue
         if entry.startswith("regex:"):
             expr = entry[len("regex:") :].strip()
-            rules.append((f"extra-denylist:{idx}", re.compile(expr, re.IGNORECASE)))
+            try:
+                pattern = re.compile(expr, re.IGNORECASE)
+            except re.error as exc:
+                print(
+                    f"ERROR: HYGIENE_EXTRA_DENYLIST_FILE line {idx}: invalid regex {expr!r}: {exc}",
+                    file=sys.stderr,
+                )
+                sys.exit(2)
+            rules.append((f"extra-denylist:{idx}", pattern))
         else:
             rules.append(
                 (f"extra-denylist:{idx}", re.compile(re.escape(entry), re.IGNORECASE))
@@ -225,10 +239,11 @@ def check_filename(rel_posix: str, path: pathlib.Path) -> list[str]:
         findings.append(f"{rel_posix}: forbidden local/agent artifact filename")
     if path.suffix.lower() in {".pyc", ".pyo"}:
         findings.append(f"{rel_posix}: tracked Python bytecode cache")
-    if path.suffix.lower() in FORBIDDEN_KEY_EXTENSIONS and not any(
-        hint in name_low for hint in ("example", "sample", "template", "test")
-    ):
-        findings.append(f"{rel_posix}: forbidden private key/certificate file")
+    if path.suffix.lower() in FORBIDDEN_KEY_EXTENSIONS:
+        # A placeholder word must be a word of its own: "test" also sits in "latest"
+        words = re.split(r"[^a-z0-9]+", path.name.lower())
+        if not any(hint in words for hint in ("example", "sample", "template", "test")):
+            findings.append(f"{rel_posix}: forbidden private key/certificate file")
     return findings
 
 
@@ -246,7 +261,7 @@ def check_file_content(
     if b"\x00" in raw:
         return []
 
-    text = raw.decode("utf-8", errors="ignore")
+    text = raw.decode("utf-8-sig", errors="ignore")
     findings: list[str] = []
 
     for line_no, line in enumerate(text.splitlines(), 1):

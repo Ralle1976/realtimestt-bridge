@@ -14,6 +14,8 @@ Verwendung:
   python3 stt_model_downloader.py list
   python3 stt_model_downloader.py status
   python3 stt_model_downloader.py clean distil-de
+
+Model catalog and cache handling live in stt_model_cache.py.
 """
 
 import json
@@ -23,123 +25,38 @@ import socket
 import sys
 from pathlib import Path
 
-# Modell-Definitionen mit korrekten HuggingFace IDs
-MODELS = {
-    "tiny": {
-        "hf_id": "tiny",
-        "size_mb": 39,
-        "description": "Schnellstes, Basis-Qualitaet"
-    },
-    "base": {
-        "hf_id": "base",
-        "size_mb": 142,
-        "description": "Gute Balance"
-    },
-    "small": {
-        "hf_id": "small",
-        "size_mb": 466,
-        "description": "Bessere Qualitaet"
-    },
-    "medium": {
-        "hf_id": "medium",
-        "size_mb": 1500,
-        "description": "Hohe Qualitaet"
-    },
-    "large-v3": {
-        "hf_id": "large-v3",
-        "size_mb": 3100,
-        "description": "Beste Qualitaet (langsam auf CPU)"
-    },
-    "distil-de": {
-        "hf_id": "large-v3-turbo",
-        "size_mb": 1600,
-        "description": "EMPFOHLEN fuer Deutsch! Turbo-optimiert",
-        "recommended": True
-    },
-    "distil-en": {
-        "hf_id": "distil-large-v3",
-        "size_mb": 1500,
-        "description": "Beste Wahl fuer Englisch"
-    },
-    "turbo": {
-        "hf_id": "large-v3-turbo",
-        "size_mb": 1600,
-        "description": "Alias fuer distil-de"
-    }
-}
+from stt_common import atomic_write_text
+from stt_model_cache import (
+    HF_CACHE_DIR,
+    MODELS,
+    clean_model_cache,
+    get_model_cache_dir,
+    is_model_downloaded,
+)
 
-HF_CACHE_DIR = Path.home() / ".cache" / "huggingface" / "hub"
-CONFIG_DIR = Path.home() / ".config" / "claude-stt"
+CONFIG_DIR = Path(os.getenv("STT_CONFIG_DIR") or (Path.home() / ".config" / "claude-stt"))
 SELECTED_MODEL_FILE = CONFIG_DIR / "selected_model"
 
 
 def check_internet_connection(timeout=5):
     """Prueft ob Internet-Verbindung besteht."""
     try:
-        socket.create_connection(("huggingface.co", 443), timeout=timeout)
-        return True
-    except (socket.timeout, socket.error):
+        with socket.create_connection(("huggingface.co", 443), timeout=timeout):
+            return True
+    except OSError:
         return False
 
 
 def get_free_disk_space_mb():
     """Gibt freien Speicherplatz in MB zurueck."""
-    stat = os.statvfs(str(HF_CACHE_DIR.parent))
-    return (stat.f_frsize * stat.f_bavail) // (1024 * 1024)
-
-
-def get_model_cache_dir(model_key):
-    """Gibt den Cache-Pfad fuer ein Modell zurueck."""
-    if model_key not in MODELS:
-        return None
-
-    hf_id = MODELS[model_key]["hf_id"]
-
-    # Standard-Modelle werden von Systran gehostet
-    if "/" not in hf_id and hf_id in ["tiny", "base", "small", "medium", "large-v3", "large-v3-turbo", "distil-large-v3"]:
-        # faster-whisper verwendet verschiedene Repos
-        possible_dirs = [
-            HF_CACHE_DIR / f"models--Systran--faster-whisper-{hf_id}",
-            HF_CACHE_DIR / f"models--mobiuslabsgmbh--faster-whisper-{hf_id}",
-            HF_CACHE_DIR / f"models--openai--whisper-{hf_id}",
-        ]
-        for d in possible_dirs:
-            if d.exists():
-                return d
-        # Default
-        return HF_CACHE_DIR / f"models--Systran--faster-whisper-{hf_id}"
-    else:
-        return HF_CACHE_DIR / f"models--{hf_id.replace('/', '--')}"
-
-
-def is_model_downloaded(model_key):
-    """Prueft ob ein Modell vollstaendig heruntergeladen ist."""
-    cache_dir = get_model_cache_dir(model_key)
-    if not cache_dir or not cache_dir.exists():
-        return False
-
-    # Pruefe ob snapshots existieren und model.bin vorhanden ist
-    snapshots_dir = cache_dir / "snapshots"
-    if not snapshots_dir.exists():
-        return False
-
-    for snapshot in snapshots_dir.iterdir():
-        if snapshot.is_dir():
-            # Pruefe auf model.bin (CTranslate2) oder pytorch_model.bin
-            model_files = list(snapshot.glob("model*.bin"))
-            if model_files:
-                return True
-
-    return False
-
-
-def clean_model_cache(model_key):
-    """Entfernt korrupten/unvollstaendigen Cache fuer ein Modell."""
-    cache_dir = get_model_cache_dir(model_key)
-    if cache_dir and cache_dir.exists():
-        shutil.rmtree(cache_dir)
-        return True
-    return False
+    # Before the first download the cache directory does not exist yet: measure
+    # the closest existing parent, which lies on the same filesystem. Use
+    # shutil.disk_usage because os.statvfs is not available on Windows.
+    directory = HF_CACHE_DIR
+    while not directory.exists():
+        directory = directory.parent
+    usage = shutil.disk_usage(str(directory))
+    return usage.free // (1024 * 1024)
 
 
 def download_model(model_key):
@@ -166,7 +83,7 @@ def download_model(model_key):
     # 3. Bereinige eventuelle korrupte Downloads
     cache_dir = get_model_cache_dir(model_key)
     if cache_dir and cache_dir.exists():
-        print(f"Bereinige unvollstaendigen Download...", file=sys.stderr)
+        print("Bereinige unvollstaendigen Download...", file=sys.stderr)
         clean_model_cache(model_key)
 
     # 4. Pruefe Internet-Verbindung
@@ -187,7 +104,10 @@ def download_model(model_key):
         return {
             "success": False,
             "error": "insufficient_space",
-            "message": f"Nicht genuegend Speicherplatz. Benoetigt: {required_mb} MB, Verfuegbar: {free_mb} MB"
+            "message": (
+                f"Nicht genuegend Speicherplatz. Benoetigt: {required_mb} MB, "
+                f"Verfuegbar: {free_mb} MB"
+            )
         }
 
     # 6. Lade Modell herunter
@@ -200,14 +120,17 @@ def download_model(model_key):
         from faster_whisper import WhisperModel
 
         # Der WhisperModel Constructor laedt das Modell automatisch herunter
-        model = WhisperModel(hf_id, device="cpu", compute_type="int8")
+        WhisperModel(hf_id, device="cpu", compute_type="int8")
 
         # Pruefe ob Download erfolgreich
         if not is_model_downloaded(model_key):
             return {
                 "success": False,
                 "error": "download_incomplete",
-                "message": "Download abgeschlossen, aber Modell-Dateien fehlen. Bitte erneut versuchen."
+                "message": (
+                    "Download abgeschlossen, aber Modell-Dateien fehlen. "
+                    "Bitte erneut versuchen."
+                )
             }
 
         return {
@@ -227,14 +150,20 @@ def download_model(model_key):
         error_msg = str(e)
 
         # Bereinige fehlerhaften Download
-        clean_model_cache(model_key)
+        try:
+            clean_model_cache(model_key)
+        except OSError:
+            pass
 
         # Spezifische Fehlermeldungen
         if "Unable to open file" in error_msg:
             return {
                 "success": False,
                 "error": "download_failed",
-                "message": f"Download fehlgeschlagen - Modell-Dateien unvollstaendig. Cache wurde bereinigt. Bitte erneut versuchen."
+                "message": (
+                    "Download fehlgeschlagen - Modell-Dateien unvollstaendig. "
+                    "Cache wurde bereinigt. Bitte erneut versuchen."
+                )
             }
         elif "ConnectionError" in error_msg or "timeout" in error_msg.lower():
             return {
@@ -276,20 +205,40 @@ def get_status():
 
 def get_selected_model():
     """Gibt aktuell ausgewaehltes Modell zurueck."""
-    if SELECTED_MODEL_FILE.exists():
-        return SELECTED_MODEL_FILE.read_text().strip()
+    try:
+        if SELECTED_MODEL_FILE.exists() and not SELECTED_MODEL_FILE.is_symlink():
+            selected = SELECTED_MODEL_FILE.read_text(encoding="utf-8").strip()
+            if selected in MODELS:
+                return selected
+    except OSError:
+        pass
     return "tiny"
 
 
 def set_selected_model(model_key):
     """Setzt das ausgewaehlte Modell."""
-    if model_key not in MODELS:
+    if not isinstance(model_key, str) or model_key not in MODELS:
         return False
     if not is_model_downloaded(model_key):
         return False
     CONFIG_DIR.mkdir(parents=True, exist_ok=True)
-    SELECTED_MODEL_FILE.write_text(model_key)
+    atomic_write_text(SELECTED_MODEL_FILE, model_key)
     return True
+
+
+def _download_targets():
+    """Jeder Katalogeintrag mit eigenem Repository.
+
+    Mehrere Namen koennen auf ein Repository zeigen: turbo ist distil-de,
+    distil-large ist distil-en. Ein Alias wuerde dieselben Dateien ein zweites
+    Mal laden.
+    """
+    seen = set()
+    for model_key, info in MODELS.items():
+        if info["hf_id"] in seen:
+            continue
+        seen.add(info["hf_id"])
+        yield model_key
 
 
 def download_all_models():
@@ -299,20 +248,17 @@ def download_all_models():
     success = 0
     skipped = 0
 
+    targets = list(_download_targets())
+
     # Berechne Gesamtgroesse
     total_size_mb = sum(
-        MODELS[m]["size_mb"] for m in MODELS
-        if not is_model_downloaded(m) and m != "turbo"  # turbo ist Alias
+        MODELS[m]["size_mb"] for m in targets if not is_model_downloaded(m)
     )
 
-    print(f"\n=== Download aller STT-Modelle ===", file=sys.stderr)
+    print("\n=== Download aller STT-Modelle ===", file=sys.stderr)
     print(f"Zu laden: {total_size_mb} MB total\n", file=sys.stderr)
 
-    for model_key in MODELS:
-        # Skip turbo (ist Alias fuer distil-de)
-        if model_key == "turbo":
-            continue
-
+    for model_key in targets:
         total += 1
 
         if is_model_downloaded(model_key):
@@ -321,20 +267,24 @@ def download_all_models():
             results.append({"model": model_key, "status": "skipped"})
             continue
 
-        print(f"\n[{total}] Lade {model_key} ({MODELS[model_key]['size_mb']} MB)...", file=sys.stderr)
+        size_mb = MODELS[model_key]["size_mb"]
+        print(f"\n[{total}] Lade {model_key} ({size_mb} MB)...", file=sys.stderr)
         result = download_model(model_key)
 
         if result.get("success"):
             success += 1
             results.append({"model": model_key, "status": "success"})
-            print(f"    --> OK", file=sys.stderr)
+            print("    --> OK", file=sys.stderr)
         else:
             results.append({"model": model_key, "status": "failed", "error": result.get("error")})
             print(f"    --> FEHLER: {result.get('message')}", file=sys.stderr)
 
     return {
         "success": True,
-        "message": f"Download abgeschlossen: {success} erfolgreich, {skipped} uebersprungen, {total - success - skipped} fehlgeschlagen",
+        "message": (
+            f"Download abgeschlossen: {success} erfolgreich, {skipped} uebersprungen, "
+            f"{total - success - skipped} fehlgeschlagen"
+        ),
         "total": total,
         "success_count": success,
         "skipped_count": skipped,
@@ -356,7 +306,10 @@ def select_model(model_key):
         return {
             "success": False,
             "error": "not_downloaded",
-            "message": f"Modell '{model_key}' ist nicht heruntergeladen. Bitte zuerst herunterladen."
+            "message": (
+                f"Modell '{model_key}' ist nicht heruntergeladen. "
+                "Bitte zuerst herunterladen."
+            )
         }
 
     set_selected_model(model_key)
@@ -426,7 +379,10 @@ def main():
             print(json.dumps({
                 "success": False,
                 "error": "missing_model",
-                "message": "Bitte Modell angeben: python3 stt_model_downloader.py download distil-de"
+                "message": (
+                    "Bitte Modell angeben: "
+                    "python3 stt_model_downloader.py download distil-de"
+                )
             }))
             return
         result = download_model(model_key)
@@ -455,6 +411,16 @@ def main():
                 "message": "Bitte Modell angeben"
             }))
             return
+        if model_key not in MODELS:
+            print(json.dumps({
+                "success": False,
+                "error": "invalid_model",
+                "message": (
+                    f"Unbekanntes Modell: {model_key}. "
+                    f"Verfuegbar: {', '.join(MODELS.keys())}"
+                )
+            }, indent=2))
+            return
         if clean_model_cache(model_key):
             print(json.dumps({
                 "success": True,
@@ -470,7 +436,10 @@ def main():
         print(json.dumps({
             "success": False,
             "error": "invalid_action",
-            "message": f"Unbekannte Aktion: {action}. Verfuegbar: list, status, download, download-all, select, clean"
+            "message": (
+                f"Unbekannte Aktion: {action}. "
+                "Verfuegbar: list, status, download, download-all, select, clean"
+            )
         }))
 
 

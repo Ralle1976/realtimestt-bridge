@@ -1,0 +1,121 @@
+# The four gates of the repository on the branch fleet/job-mx8ld0lt-b720ac, 2026-12-04.
+# Windows 11, CPU only. Python 3.12.13, Node 26.13.1.
+# A local virtual environment .venv/ is present in the checkout; .gitignore lists it.
+#
+#   BEFORE  the tree as the previous round left it (commit ffd328c plus this folder)
+#   AFTER   the same tree after the two fixes of this round
+#
+# The four commands are the ones of CONTRIBUTING.md: ruff check ., pytest -q,
+# node --test tests/commands.test.cjs and python scripts/check_public_hygiene.py.
+# The long finding lists of the failed run are shortened; the count stands in place.
+# Local paths and the account name are replaced: <plugin> is the checkout, <user> the
+# account name. The runtime folder of the daemon is ${SANDBOX}.
+
+================================================================================
+================================================================================
+
+### BEFORE the fixes of this branch
+# python: Python 3.12.13 | node: v26.13.1
+# a local virtual environment .venv/ is present in the checkout (listed in .gitignore)
+
+$ ruff check .
+All checks passed!
+[exit] 0
+
+$ pytest -q --tb=short
+..........................................s............................. [ 12%]
+........................................................................ [ 24%]
+.......................................FF............................... [ 37%]
+........................................................................ [ 49%]
+........................................................................ [ 62%]
+........................................................................ [ 74%]
+........................................................................ [ 87%]
+........................................................................ [ 99%]
+...                                                                      [100%]
+================================== FAILURES ===================================
+___________________ test_no_hardcoded_user_paths_or_secrets ___________________
+<plugin>\tests\test_repo_hygiene.py:69: in test_no_hardcoded_user_paths_or_secrets
+    assert findings == [], f"Detected PII/secret patterns: {findings}"
+E   AssertionError: Detected PII/secret patterns ['unix_home_path at .venv/Lib/site-packages/_pytest/assertion/rewrite.py:1215', 'unix_home_path at .venv/Lib/site-packages/_pytest/assertion/rewrite.py:1217', 'unix_home_path at .venv/Lib/site-packages/_pytest/main.py:279', ... 813 more entries of the same kind]
+E   assert ['unix_home_p....py:488', ...] == []
+E     
+E     Left contains 816 more items, first extra item: 'unix_home_path at .venv/Lib/site-packages/_pytest/assertion/rewrite.py:1215'
+E     Use -v to get more diff
+_____________ test_no_unsafe_shell_execution_or_hardcoded_tmp_ipc _____________
+<plugin>\tests\test_repo_hygiene.py:98: in test_no_unsafe_shell_execution_or_hardcoded_tmp_ipc
+    assert unsafe_hits == [], f"Unsafe patterns detected: {unsafe_hits}"
+E   AssertionError: Unsafe patterns detected: ['shell=True at .venv/Lib/site-packages/anyio/_backends/_trio.py:1234']
+E   assert ['shell=True ...trio.py:1234'] == []
+E     
+E     Left contains one more item: 'shell=True at .venv/Lib/site-packages/anyio/_backends/_trio.py:1234'
+E     Use -v to get more diff
+=========================== short test summary info ===========================
+SKIPPED [1] tests\test_check_public_hygiene.py:258: symlinks are not available here: [WinError 1314] Dem Client fehlt ein erforderliches Recht: 'C:\\Users\\<user>\\AppData\\Local\\Temp\\pytest-of-<user>\\pytest-445\\test_symlinks_not_followed0\\outside.txt' -> 'C:\\Users\\<user>\\AppData\\Local\\Temp\\pytest-of-<user>\\pytest-445\\test_symlinks_not_followed0\\repo\\link.txt'
+FAILED tests/test_repo_hygiene.py::test_no_hardcoded_user_paths_or_secrets - ...
+FAILED tests/test_repo_hygiene.py::test_no_unsafe_shell_execution_or_hardcoded_tmp_ipc
+2 failed, 576 passed, 1 skipped in 85.03s (0:01:25)
+[exit] 1
+
+$ node --test tests/commands.test.cjs
+✔ commands/stt-once-improved.cjs: validates provider, inputs, and missing python (203.5461ms)
+✔ commands/stt-models.cjs & stt.cjs: isolated lifecycle, corrupt fallback, prototype safety (1082.4677ms)
+✔ commands/stt-hotkey-* & stt-record.cjs: isolated runtime dir & dangerous PID protection (784.1164ms)
+✔ commands/stt-arm.cjs & stt-disarm.cjs: PID safety, validation, and missing python (372.4969ms)
+ℹ tests 7
+ℹ suites 0
+ℹ pass 7
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 3190.1074
+[exit] 0
+
+$ python scripts/check_public_hygiene.py
+Hygiene check PASSED: 0 findings across 95 file(s).
+[exit] 0
+
+================================================================================
+================================================================================
+
+### AFTER the fixes of this branch
+# python: Python 3.12.13 | node: v26.13.1
+# a local virtual environment .venv/ is present in the checkout (listed in .gitignore)
+
+$ ruff check .
+All checks passed!
+[exit] 0
+
+$ pytest -q --tb=short
+..........................................s............................. [ 12%]
+........................................................................ [ 24%]
+........................................................................ [ 36%]
+........................................................................ [ 49%]
+........................................................................ [ 61%]
+........................................................................ [ 73%]
+........................................................................ [ 86%]
+........................................................................ [ 98%]
+........                                                                 [100%]
+=========================== short test summary info ===========================
+SKIPPED [1] tests\test_check_public_hygiene.py:258: symlinks are not available here: [WinError 1314] Dem Client fehlt ein erforderliches Recht: 'C:\\Users\\<user>\\AppData\\Local\\Temp\\pytest-of-<user>\\pytest-446\\test_symlinks_not_followed0\\outside.txt' -> 'C:\\Users\\<user>\\AppData\\Local\\Temp\\pytest-of-<user>\\pytest-446\\test_symlinks_not_followed0\\repo\\link.txt'
+583 passed, 1 skipped in 51.60s
+[exit] 0
+
+$ node --test tests/commands.test.cjs
+✔ commands/stt-once-improved.cjs: validates provider, inputs, and missing python (196.591ms)
+✔ commands/stt-models.cjs & stt.cjs: isolated lifecycle, corrupt fallback, prototype safety (876.4964ms)
+✔ commands/stt-hotkey-* & stt-record.cjs: isolated runtime dir & dangerous PID protection (647.8531ms)
+✔ commands/stt-arm.cjs & stt-disarm.cjs: PID safety, validation, and missing python (334.0608ms)
+ℹ tests 7
+ℹ suites 0
+ℹ pass 7
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2769.9616
+[exit] 0
+
+$ python scripts/check_public_hygiene.py
+Hygiene check PASSED: 0 findings across 96 file(s).
+[exit] 0

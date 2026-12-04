@@ -5,14 +5,17 @@ Fast Local Speech-to-Text using faster-whisper with optimized models
 Uses faster-whisper with CTranslate2 optimization for CPU performance.
 Much faster than standard Whisper on CPU-only systems.
 
-Model comparison (on CPU, 10 sec audio):
-- tiny:        ~2-3 seconds (basic quality)
-- base:        ~4-6 seconds (good quality)
-- small:       ~10-15 seconds (better quality)
-- distil-de:   ~0.5-1 second (BEST for German!) - 6x faster than large!
-- distil-en:   ~0.5-1 second (BEST for English!)
+Model comparison (on CPU, 10 sec audio, measured; a GPU is much faster):
+- tiny:        ~1-3 seconds (basic quality)
+- base:        ~2-6 seconds (good quality)
+- small:       ~5-15 seconds (better quality)
+- distil-de:   ~16 seconds (multilingual large-v3-turbo; good German quality)
 
-RECOMMENDED: Use "distil-de" for German speech - fastest AND best quality!
+RECOMMENDED: Start with "tiny": smallest download, fastest first use. Pick a
+larger model only when the transcripts need the quality.
+
+Not a German-only model: "distil-de" is the historical name for
+large-v3-turbo, which is multilingual.
 
 Requirements:
 - pip install faster-whisper
@@ -25,23 +28,33 @@ Environment Variables:
   STT_MAX_SECONDS - Maximum recording time in seconds, default: 60
   STT_SILENCE_THRESHOLD - Silence duration to stop recording, default: 2.0
   STT_MODEL - Whisper model: "tiny", "base", "small", "distil-de", "distil-en"
-             default: "distil-de" (optimized for German)
+             default: the model selected with /stt-models, else "tiny"
 """
 
 import io
 import json
 import os
 import sys
-import tempfile
 import time
 import wave
-from pathlib import Path
 
-# Audio recording parameters
-CHUNK = 1024
-FORMAT_PYAUDIO = None
-CHANNELS = 1
-RATE = 16000
+from stt_common import (
+    calculate_rms,
+    missing_dependency_message,
+    parse_positive_float_env,
+    validate_language,
+)
+from stt_microphone import (
+    CHANNELS,
+    CHUNK,
+    RATE,
+    SILENCE_RMS_THRESHOLD,
+    open_recording_stream,
+    select_input_device,
+)
+from stt_model_cache import check_model_downloaded, resolve_model
+
+FORMAT_PYAUDIO = None  # Set after import
 
 
 def check_dependencies():
@@ -56,16 +69,15 @@ def check_dependencies():
         missing.append("pyaudio")
 
     try:
-        from faster_whisper import WhisperModel
+        from faster_whisper import WhisperModel  # noqa: F401 -- availability probe
     except ImportError:
         missing.append("faster-whisper")
 
     if missing:
-        install_cmd = f"pip install {' '.join(missing)}"
         return {
             "success": False,
             "error": "missing_dependencies",
-            "message": f"Missing packages: {', '.join(missing)}. Install with: {install_cmd}",
+            "message": missing_dependency_message(missing),
             "retryable": False
         }
 
@@ -75,44 +87,22 @@ def check_dependencies():
 def record_audio(max_seconds: float = 60.0, silence_threshold: float = 2.0) -> bytes:
     """Record audio from microphone until silence is detected."""
     import pyaudio
-    import struct
-    import math
 
     p = pyaudio.PyAudio()
-
-    try:
-        default_device = p.get_default_input_device_info()
-        device_index = default_device['index']
-    except IOError:
-        device_index = None
-        for i in range(p.get_device_count()):
-            dev = p.get_device_info_by_index(i)
-            if dev['maxInputChannels'] > 0:
-                device_index = i
-                break
-
-        if device_index is None:
-            p.terminate()
-            raise RuntimeError("No audio input device found")
-
-    stream = p.open(
-        format=FORMAT_PYAUDIO,
-        channels=CHANNELS,
-        rate=RATE,
-        input=True,
-        input_device_index=device_index,
-        frames_per_buffer=CHUNK
-    )
-
+    stream = None
     frames = []
-    start_time = time.time()
-    last_sound_time = time.time()
-    has_speech = False
-    SILENCE_RMS_THRESHOLD = 500
-
-    print("Recording... (speak now)", file=sys.stderr)
 
     try:
+        device = select_input_device(p)
+        audio_format = FORMAT_PYAUDIO if FORMAT_PYAUDIO is not None else pyaudio.paInt16
+        stream = open_recording_stream(p, device, audio_format)
+
+        start_time = time.time()
+        last_sound_time = start_time
+        has_speech = False
+
+        print("Recording... (speak now)", file=sys.stderr)
+
         while True:
             elapsed = time.time() - start_time
             if elapsed > max_seconds:
@@ -121,8 +111,7 @@ def record_audio(max_seconds: float = 60.0, silence_threshold: float = 2.0) -> b
             data = stream.read(CHUNK, exception_on_overflow=False)
             frames.append(data)
 
-            shorts = struct.unpack(f'{CHUNK}h', data)
-            rms = math.sqrt(sum(s ** 2 for s in shorts) / CHUNK)
+            rms = calculate_rms(data)
 
             if rms > SILENCE_RMS_THRESHOLD:
                 has_speech = True
@@ -132,8 +121,11 @@ def record_audio(max_seconds: float = 60.0, silence_threshold: float = 2.0) -> b
                 break
 
     finally:
-        stream.stop_stream()
-        stream.close()
+        if stream is not None:
+            try:
+                stream.stop_stream()
+            finally:
+                stream.close()
         p.terminate()
 
     print("Recording finished.", file=sys.stderr)
@@ -158,10 +150,10 @@ MODEL_MAPPING = {
     "small": "small",
     "medium": "medium",
     "large-v3": "large-v3",
-    "distil-de": "large-v3-turbo",  # Turbo-optimiert, 8x schneller, super für Deutsch
-    "distil-en": "distil-large-v3",  # Optimized English model
-    "distil-large": "distil-large-v3",  # General distil model
-    "turbo": "large-v3-turbo",  # Alias für distil-de
+    "distil-de": "large-v3-turbo",  # Multilingual turbo; historical alias name
+    "distil-en": "distil-large-v3",  # English-only distilled model
+    "distil-large": "distil-large-v3",  # Alias for distil-en
+    "turbo": "large-v3-turbo",  # Alias for distil-de
 }
 
 # Language hints for models
@@ -169,6 +161,9 @@ MODEL_LANGUAGE = {
     "distil-de": "de",
     "distil-en": "en",
 }
+
+# Used when neither STT_MODEL nor a selection with /stt-models says otherwise
+DEFAULT_MODEL = "tiny"
 
 
 def get_model(model_size: str):
@@ -198,13 +193,27 @@ def get_model(model_size: str):
     return _model_cache[cache_key]
 
 
+def _wav_to_samples(wav_data: bytes):
+    """Decode the mono 16-bit 16 kHz WAV written by record_audio into float32 samples.
+
+    The samples are handed to faster-whisper instead of a file: its own file decoding
+    relies on a PyAV argument that PyAV 19 no longer accepts.
+    """
+    import numpy as np
+
+    with wave.open(io.BytesIO(wav_data), "rb") as wav:
+        fmt = (wav.getnchannels(), wav.getsampwidth(), wav.getframerate())
+        if fmt != (CHANNELS, 2, RATE):
+            raise ValueError(
+                f"Expected {CHANNELS}-channel 16-bit {RATE} Hz audio, "
+                f"got {fmt[0]}-channel {8 * fmt[1]}-bit {fmt[2]} Hz"
+            )
+        frames = wav.readframes(wav.getnframes())
+    return np.frombuffer(frames, dtype=np.int16).astype(np.float32) / 32768.0
+
+
 def transcribe_local(audio_data: bytes, language: str = None, model_size: str = "tiny") -> dict:
     """Transcribe audio using faster-whisper."""
-
-    # Save to temp file
-    with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as tmp:
-        tmp.write(audio_data)
-        tmp_path = tmp.name
 
     try:
         model = get_model(model_size)
@@ -219,17 +228,20 @@ def transcribe_local(audio_data: bytes, language: str = None, model_size: str = 
         }
 
         # Use language hint from model if not explicitly provided
-        if language:
-            kwargs["language"] = language
+        validated_language = validate_language(language)
+        if validated_language:
+            kwargs["language"] = validated_language
         elif model_size in MODEL_LANGUAGE:
             kwargs["language"] = MODEL_LANGUAGE[model_size]
 
-        segments, info = model.transcribe(tmp_path, **kwargs)
+        segments, info = model.transcribe(_wav_to_samples(audio_data), **kwargs)
 
         # Collect all segments
         transcript_parts = []
         for segment in segments:
-            transcript_parts.append(segment.text.strip())
+            text = segment.text.strip()
+            if text:
+                transcript_parts.append(text)
 
         elapsed = time.time() - start
 
@@ -251,18 +263,19 @@ def transcribe_local(audio_data: bytes, language: str = None, model_size: str = 
             "provider": "faster-whisper"
         }
 
+    except ValueError as e:
+        return {
+            "success": False,
+            "error": "invalid_input",
+            "message": str(e)
+        }
+
     except Exception as e:
         return {
             "success": False,
             "error": "transcription_error",
             "message": f"Transcription failed: {str(e)}"
         }
-
-    finally:
-        try:
-            Path(tmp_path).unlink()
-        except:
-            pass
 
 
 def main():
@@ -273,10 +286,24 @@ def main():
         print(json.dumps(dep_error))
         return
 
-    language = os.getenv("STT_LANGUAGE") or None
-    max_seconds = float(os.getenv("STT_MAX_SECONDS") or "60")
-    silence_threshold = float(os.getenv("STT_SILENCE_THRESHOLD") or "2.0")
-    model_size = os.getenv("STT_MODEL") or "tiny"
+    try:
+        language = validate_language(os.getenv("STT_LANGUAGE"))
+        max_seconds = parse_positive_float_env(
+            "STT_MAX_SECONDS", 60.0, min_value=0.1, max_value=3600.0
+        )
+        silence_threshold = parse_positive_float_env(
+            "STT_SILENCE_THRESHOLD", 2.0, min_value=0.05, max_value=300.0
+        )
+    except ValueError as exc:
+        print(json.dumps({
+            "success": False,
+            "error": "invalid_config",
+            "message": str(exc),
+            "retryable": False
+        }))
+        return
+
+    model_size = resolve_model(MODEL_MAPPING, DEFAULT_MODEL)
 
     # Validate model - includes new distil models as additional options
     valid_models = list(MODEL_MAPPING.keys())
@@ -286,6 +313,13 @@ def main():
             "error": "invalid_model",
             "message": f"Invalid model '{model_size}'. Use: {', '.join(valid_models)}"
         }))
+        return
+
+    # A model that is not in the cache would be downloaded inside this call,
+    # after the recording. Check it before the microphone opens.
+    missing_model = check_model_downloaded(model_size)
+    if missing_model:
+        print(json.dumps(missing_model))
         return
 
     try:
@@ -300,7 +334,7 @@ def main():
         else:
             result = transcribe_local(audio_data, language, model_size)
 
-    except RuntimeError as e:
+    except (RuntimeError, OSError) as e:
         result = {
             "success": False,
             "error": "audio_error",

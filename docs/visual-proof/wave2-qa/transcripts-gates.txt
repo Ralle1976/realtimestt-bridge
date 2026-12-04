@@ -1,0 +1,57 @@
+# Wave 2 QA re-run: the four automated gates
+
+Date: 2026-12-04. Branch: `fleet/job-mx8ywitm-5d7cf2` (Wave 2 tree, commit
+`9061a13`, fast-forwarded from `main` `87e9985`).
+Windows 11, CPU only, Python 3.12.13 in `.venv`, Node 26.13.1.
+
+Every command was run in the checkout on the QA branch, with the local
+virtual environment that CONTRIBUTING.md describes.
+
+## Before the QA fixes
+
+```
+$ python -m ruff check .
+All checks passed!
+
+$ python -m pytest -q
+613 passed, 2 skipped in 100.92s
+
+$ node --test tests/commands.test.cjs
+tests 9
+pass 9
+fail 0
+
+$ python scripts/check_public_hygiene.py
+Hygiene check PASSED: 0 findings across 115 file(s).
+```
+
+The two skips are the symlink tests: this Windows profile cannot create
+symlinks (`[WinError 1314] ... the client does not hold the required
+privilege`). They are reported, not hidden.
+
+## After the QA fixes
+
+```
+$ python -m ruff check .
+All checks passed!
+
+$ python -m pytest -q
+616 passed, 2 skipped in 111.02s
+
+$ node --test tests/commands.test.cjs
+tests 9
+pass 9
+fail 0
+
+$ python scripts/check_public_hygiene.py
+Hygiene check PASSED: 0 findings across 115 file(s).
+```
+
+The three added tests cover the two defects found in this round:
+
+- `tests/test_hotkey_wrapper.py::test_start_surfaces_a_degraded_daemon`
+- `tests/test_hotkey_wrapper.py::test_second_start_keeps_the_reason`
+- `tests/test_hotkey_wrapper.py::test_start_reports_a_ready_daemon`
+
+and the missing-package tests now assert that the message names the
+interpreter and `STT_PYTHON`.

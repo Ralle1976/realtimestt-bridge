@@ -5,114 +5,27 @@
   "author": "Ralle1976",
   "repository": "https://github.com/Ralle1976/realtimestt-bridge",
 
-  "commands": [
-    {
-      "name": "stt-once",
-      "title": "One-shot speech-to-text",
-      "description": "Records from microphone and transcribes using faster-whisper (local) or OpenAI API (cloud).",
-      "input_schema": {
-        "type": "object",
-        "properties": {
-          "provider": {
-            "type": "string",
-            "description": "Provider: fast (default, local), local (RealtimeSTT), cloud (OpenAI API)",
-            "default": "fast"
-          },
-          "model": {
-            "type": "string",
-            "description": "Model: distil-de (BEST for German), distil-en, tiny, base, small",
-            "default": "distil-de"
-          },
-          "language": {
-            "type": "string",
-            "description": "Language code (e.g. 'de', 'en')"
-          },
-          "max_seconds": {
-            "type": "number",
-            "description": "Maximum recording duration in seconds",
-            "default": 60
-          },
-          "silence_threshold": {
-            "type": "number",
-            "description": "Seconds of silence to stop recording",
-            "default": 2.0
-          }
-        }
-      }
-    },
-    {
-      "name": "stt-models",
-      "title": "STT Model Management",
-      "description": "List, download, or remove STT models.",
-      "input_schema": {
-        "type": "object",
-        "properties": {
-          "action": {
-            "type": "string",
-            "description": "Action: list, status, download, remove",
-            "default": "list"
-          },
-          "model": {
-            "type": "string",
-            "description": "Model name for download/remove actions"
-          }
-        }
-      }
-    },
-    {
-      "name": "stt-arm",
-      "title": "Start continuous listening",
-      "description": "Starts background daemon for voice-triggered transcription.",
-      "input_schema": {
-        "type": "object",
-        "properties": {
-          "language": {
-            "type": "string",
-            "description": "Language code (e.g. 'de', 'en')",
-            "default": "de"
-          },
-          "trigger_prefix": {
-            "type": "string",
-            "description": "Voice trigger phrase",
-            "default": "claude schreibe"
-          }
-        }
-      }
-    },
-    {
-      "name": "stt-disarm",
-      "title": "Stop continuous listening",
-      "description": "Stops the background voice listener daemon.",
-      "input_schema": {
-        "type": "object",
-        "properties": {}
-      }
-    }
-  ],
-
-  "agents": [
-    {
-      "name": "stt-agent",
-      "description": "Speech-to-Text sub-agent for voice input, dictation, and hands-free coding",
-      "path": "agents/stt-agent.md"
-    }
-  ],
+  "commands": ["./commands/"],
+  "agents": ["./agents/stt-agent.md"],
 
   "models": {
-    "recommended": "distil-de",
+    "recommended": "tiny",
+    "note": "Speed values are CPU measurements (see docs/visual-proof) or CPU estimates; a GPU is much faster. distil-de is the historical name for the multilingual large-v3-turbo, not a German-only distilled model.",
     "available": [
-      {"id": "distil-de", "size": "1.5 GB", "speed": "~0.5-1s", "description": "BEST for German"},
-      {"id": "distil-en", "size": "1.5 GB", "speed": "~0.5-1s", "description": "BEST for English"},
-      {"id": "tiny", "size": "39 MB", "speed": "~2-3s", "description": "Fastest, basic quality"},
-      {"id": "base", "size": "142 MB", "speed": "~4-6s", "description": "Good balance"},
-      {"id": "small", "size": "466 MB", "speed": "~10-15s", "description": "Better quality"},
-      {"id": "medium", "size": "1.5 GB", "speed": "~20-30s", "description": "High quality"},
-      {"id": "large-v3", "size": "3.1 GB", "speed": "~40-60s", "description": "Best quality (slow on CPU)"}
+      {"id": "tiny", "size": "75 MB", "speed": "~1-3s (CPU)", "description": "Fastest, basic quality. Starting point."},
+      {"id": "base", "size": "142 MB", "speed": "~2-6s (CPU)", "description": "Good balance"},
+      {"id": "small", "size": "466 MB", "speed": "~5-15s (CPU)", "description": "Better quality"},
+      {"id": "medium", "size": "1.5 GB", "speed": "~15-30s (CPU)", "description": "High quality"},
+      {"id": "large-v3", "size": "3.1 GB", "speed": "~30-60s (CPU)", "description": "Best quality (slow on CPU)"},
+      {"id": "distil-de", "size": "1.6 GB", "speed": "~16s (CPU)", "description": "Multilingual large-v3-turbo, good German (slow on CPU)"},
+      {"id": "distil-en", "size": "1.5 GB", "speed": "~15s (CPU)", "description": "English only (distilled large-v3)"}
     ]
   },
 
   "requirements": {
     "python": "pip install faster-whisper pyaudio",
+    "arm": "pip install RealtimeSTT",
+    "hotkey": "pip install faster-whisper sounddevice",
     "linux": "sudo apt-get install python3-dev portaudio19-dev"
   }
 }

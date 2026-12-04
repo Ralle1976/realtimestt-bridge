@@ -4,14 +4,30 @@ __pycache__/
 *$py.class
 *.so
 .Python
+.pytest_cache/
 env/
 venv/
+.venv/
 *.egg-info/
 
-# Logs
+# Secrets stay outside the repository
+.env
+
+# Logs & runtime state
 *.log
+*.pid
 stt_daemon.log
 stt_triggers.jsonl
+
+# Runtime pid file written by stt-arm.cjs into the plugin root
+stt_daemon.pid
+
+# Backups that upgrade-stt.sh writes next to the commands
+commands/backup-*/
+
+# Test and lint tooling
+.pytest_cache/
+.ruff_cache/
 
 # OS
 .DS_Store

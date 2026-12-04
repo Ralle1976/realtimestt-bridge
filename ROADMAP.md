@@ -9,7 +9,7 @@
 ## Near-Term Priorities
 
 - Keep setup and command scripts portable across user home directories (`$HOME` / `~`) and Python 3.10+
-- Improve clear error diagnostics when audio devices, `pyaudio`, or cloud API keys are missing
+- Run the test suite on Windows and macOS in CI as well as on Linux: the Python lookup handles `python.cmd` there, and the audio stack differs
 - Maintain compatibility with current `faster-whisper` and cloud STT provider APIs
 
 ## Maintenance & Quality
