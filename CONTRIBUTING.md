@@ -10,6 +10,7 @@ Contributions are welcome when kept focused, verifiable, and clean.
    ```bash
    git commit -s -m "fix: concise description"
    ```
+   Commits merged before this policy was formalized (December 2026) are grandfathered.
 4. **Verify locally:** Run `ruff check .`, `pytest -q` and `python scripts/check_public_hygiene.py` (`0 findings`), see [Testing](#testing).
 5. **Open a Pull Request:** All PRs require maintainer review (`@Ralle1976`) and passing CI checks before merge.
 
