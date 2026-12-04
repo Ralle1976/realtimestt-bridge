@@ -1,5 +1,9 @@
 # Wave 2: the blockers closed, and what the commands really answer
 
+> A later QA re-run of this branch, with two more fixed defects and the gates
+> at 616 passed, is in [`../wave2-qa/`](../wave2-qa/). This page records the
+> state of commit `9061a13`; where the two differ, the QA folder is newer.
+
 **Verdict: accept for the tested scope.** Seven defects of the Wave 1 audit are
 fixed on this branch, all four gates are green, and every command was run for
 real: the model was downloaded through the wrapper, and the provider

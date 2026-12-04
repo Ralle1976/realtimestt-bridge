@@ -1,0 +1,279 @@
+# Wave 2 QA re-run, 2026-12-04
+# Windows 11, CPU only. Python 3.12.13, Node 26.13.1, faster-whisper 1.2.1.
+# Commands start like the .md slash commands: the .cjs wrapper with JSON on stdin.
+# The microphone was replaced by a natural-sounding WAV made with Windows SAPI
+# (16 kHz mono): the driver imports the real provider, swaps record_audio, calls main().
+# Profile, config, runtime and model cache were redirected to a capture folder.
+# Paths replaced: <plugin> = checkout, <proof> = capture folder, <venv> = virtual
+# environment, <other-python> = the python the wrapper found on PATH, <user> = account.
+
+### first-use-download (empty cache)
+input: {"action":"download","model":"tiny"}
+$ node commands/stt-models.cjs
+{
+  "success": true,
+  "message": "Model 'tiny' downloaded successfully."
+}
+measured: 75 MB in 122 s, exit 0 (HuggingFace warned that this Windows profile
+cannot create symlinks; the cache works with duplicate files)
+
+### tiny-de (real provider, synthesized German)
+$ driver.py de.wav   # record_audio replaced, main() is the product code
+{"success": true, "transcript": "Dies ist ein Test der Spracherkennung. Das Wetter ist heute sch\u00f6n und ich dictiere diesen Satz f\u00fcr die Transcription.", "processing_time": 1.67, "model": "tiny", "detected_language": "de", "provider": "faster-whisper"}
+exit=0
+Loading whisper model: tiny (tiny)...
+Model loaded in 2.7s
+
+### tiny-en (no model named: selection/default resolves)
+$ driver.py en.wav
+{"success": true, "transcript": "This is a test of the speech recognition. The weather is nice today, and I am dictating this sentence for the transcription.", "processing_time": 1.27, "model": "tiny", "detected_language": "en", "provider": "faster-whisper"}
+exit=0
+Loading whisper model: tiny (tiny)...
+Model loaded in 1.7s
+
+### select-base
+input: {"action":"select","model":"base"}
+$ node commands/stt-models.cjs
+{
+  "success": true,
+  "message": "Modell 'base' wurde ausgewahlt und ist jetzt aktiv.",
+  "model": "base",
+  "info": {
+    "size": "142 MB",
+    "speed": "~2-6s (CPU)",
+    "description": "Good balance"
+  }
+}exit=0
+
+### driver-no-model-after-select-base
+$ driver.py de.wav
+{"success": true, "transcript": "Dies ist ein Test der Spracherkennung. Das Wetter ist heute sch\u00f6n, und ich tigiere diesen Satz f\u00fcr die Transkription.", "processing_time": 3.89, "model": "base", "detected_language": "de", "provider": "faster-whisper"}
+exit=0
+
+### driver-STT_MODEL-tiny-overrides-selection-base
+$ STT_MODEL=tiny driver.py de.wav
+{"success": true, "transcript": "Dies ist ein Test der Spracherkennung. Das Wetter ist heute sch\u00f6n und ich dictiere diesen Satz f\u00fcr die Transcription.", "processing_time": 2.13, "model": "tiny", "detected_language": "de", "provider": "faster-whisper"}
+exit=0
+
+### select-tiny
+input: {"action":"select","model":"tiny"}
+$ node commands/stt-models.cjs
+{
+  "success": true,
+  "message": "Modell 'tiny' wurde ausgewahlt und ist jetzt aktiv.",
+  "model": "tiny",
+  "info": {
+    "size": "75 MB",
+    "speed": "~1-3s (CPU)",
+    "description": "Fastest, basic quality"
+  }
+}exit=0
+
+### model-not-downloaded
+input: {"model":"small"}
+$ node commands/stt-once.cjs
+{
+  "success": false,
+  "error_type": "model_not_downloaded",
+  "message": "Modell 'small' (466 MB) ist nicht heruntergeladen. Herunterladen mit: /stt-models {\"action\": \"download\", \"model\": \"small\"}",
+  "retryable": false,
+  "provider": "fast"
+}exit=1
+
+### invalid-provider
+input: {"provider":"carrier-pigeon"}
+$ node commands/stt-once.cjs
+{
+  "success": false,
+  "error_type": "invalid_provider",
+  "message": "Unknown provider \"carrier-pigeon\". Available: fast (recommended), local, cloud",
+  "retryable": false
+}exit=1
+
+### invalid-model-traversal
+input: {"model":"../evil"}
+$ node commands/stt-once.cjs
+{
+  "success": false,
+  "error_type": "invalid_input",
+  "message": "Invalid 'model' name \"../evil\".",
+  "retryable": false,
+  "provider": "fast"
+}exit=1
+
+### invalid-json
+input: not-json
+$ node commands/stt-once.cjs
+{
+  "success": false,
+  "error_type": "invalid_json",
+  "message": "Failed to parse JSON input: Unexpected token 'o', \"not-json\" is not valid JSON",
+  "retryable": false
+}exit=1
+
+### invalid-language
+input: {"language":"de; rm -rf /"}
+$ node commands/stt-once.cjs
+{
+  "success": false,
+  "error_type": "invalid_input",
+  "message": "Invalid 'language' code \"de; rm -rf /\". Expected e.g. \"de\", \"en\", or \"en-US\".",
+  "retryable": false,
+  "provider": "fast"
+}exit=1
+
+### disarm-nothing
+input: {}
+$ node commands/stt-disarm.cjs
+{
+  "success": true,
+  "message": "No STT daemon is armed; nothing to disarm."
+}exit=0
+
+### hotkey-stop-nothing
+input: {}
+$ node commands/stt-hotkey-stop.cjs
+{
+  "success": true,
+  "message": "STT Hotkey Daemon laeuft nicht"
+}exit=0
+
+### models-invalid-action
+input: {"action":"nope"}
+$ node commands/stt-models.cjs
+{
+  "success": false,
+  "error": "invalid_action",
+  "message": "Unbekannte Aktion 'nope'. Verfugbar: list, status, download, select, remove"
+}exit=1
+
+### models-remove-not-downloaded
+input: {"action":"remove","model":"medium"}
+$ node commands/stt-models.cjs
+{
+  "success": true,
+  "message": "Model 'medium' is not downloaded."
+}exit=0
+
+### models-download-unknown
+input: {"action":"download","model":"nope"}
+$ node commands/stt-models.cjs
+{
+  "success": false,
+  "error": "invalid_model",
+  "message": "Unknown model 'nope'. Use /stt-models {\"action\": \"list\"} to see available models."
+}exit=1
+
+### hotkey-start-degraded
+input: {}
+$ node commands/stt-hotkey-start.cjs
+{
+  "success": true,
+  "message": "STT Hotkey Daemon gestartet",
+  "pid": 38108,
+  "status": "error",
+  "ready": false,
+  "status_message": "Fehlende Pakete: sounddevice",
+  "model": "tiny",
+  "language": "de",
+  "runtime_dir": "<proof>\\run",
+  "controls": {
+    "start_recording": "<proof>\\run\\stt_start",
+    "stop_recording": "<proof>\\run\\stt_stop",
+    "hotkey": "F9 (falls evdev installiert)",
+    "stop_daemon": "/stt-hotkey-stop"
+  },
+  "transcript_file": "<proof>\\run\\stt_transcript.txt"
+}exit=0
+
+### hotkey-start-again
+input: {}
+$ node commands/stt-hotkey-start.cjs
+{
+  "success": true,
+  "message": "STT Hotkey Daemon laeuft bereits",
+  "already_running": true,
+  "pid": 38108,
+  "status": "error",
+  "ready": false,
+  "status_message": "Fehlende Pakete: sounddevice",
+  "model": "tiny",
+  "runtime_dir": "<proof>\\run",
+  "transcript_file": "<proof>\\run\\stt_transcript.txt",
+  "controls": {
+    "start_recording": "<proof>\\run\\stt_start",
+    "stop_recording": "<proof>\\run\\stt_stop",
+    "hotkey": "F9 (falls evdev installiert)",
+    "stop_daemon": "/stt-hotkey-stop"
+  }
+}exit=0
+
+### hotkey-stop
+input: {}
+$ node commands/stt-hotkey-stop.cjs
+{
+  "success": true,
+  "message": "STT Hotkey Daemon gestoppt (PID: 38108)"
+}exit=0
+
+### arm-without-realtimestt
+input: {"language":"de"}
+$ node commands/stt-arm.cjs
+{
+  "success": false,
+  "error": "missing_dependencies",
+  "error_type": "missing_dependencies",
+  "message": "Fehlende Pakete: RealtimeSTT. Installieren mit: pip install RealtimeSTT",
+  "missing": [
+    "RealtimeSTT"
+  ]
+}exit=1
+
+### local-provider-missing
+input: {"provider":"local"}
+$ node commands/stt-once.cjs
+{
+  "success": false,
+  "error_type": "import_failed",
+  "message": "Failed to import RealtimeSTT. Install it with \"<venv>\" -m pip install RealtimeSTT (interpreter: <venv>). If it is installed in another Python, set STT_PYTHON to that interpreter.",
+  "retryable": false,
+  "provider": "local"
+}exit=1
+
+### cloud-provider-missing
+input: {"provider":"cloud"}
+$ node commands/stt-once.cjs
+{
+  "success": false,
+  "error_type": "missing_dependencies",
+  "message": "Missing packages: openai. Install with: \"<venv>\" -m pip install openai (interpreter: <venv>). If they are installed in another Python, set STT_PYTHON to that interpreter.",
+  "retryable": false,
+  "provider": "cloud"
+}exit=1
+
+### dependency-hint-with-the-python-from-PATH (no STT_PYTHON)
+$ printf "{}" | node commands/stt-once.cjs
+{
+  "success": false,
+  "error_type": "missing_dependencies",
+  "message": "Missing packages: pyaudio, faster-whisper. Install with: \"<other-python>\" -m pip install pyaudio faster-whisper (interpreter: <other-python>). If they are installed in another Python, set STT_PYTHON to that interpreter.",
+  "retryable": false,
+  "provider": "fast"
+}exit=1
+
+### gates
+$ ruff check .
+All checks passed!
+exit=0
+
+$ pytest -q
+616 passed, 2 skipped in 111.02s (symlink tests need a privilege this profile lacks)
+exit=0
+
+$ node --test tests/commands.test.cjs
+9 passed, 0 failed (6.7 s)
+exit=0
+
+$ python scripts/check_public_hygiene.py
+Hygiene check PASSED: 0 findings across 115 file(s).
+exit=0

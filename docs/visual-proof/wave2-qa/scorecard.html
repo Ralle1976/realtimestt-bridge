@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Wave 2 QA: re-run and buyer veto - realtimestt-bridge</title>
+<style>
+  :root { --bg:#0d1117; --panel:#161b22; --line:#30363d; --text:#e6edf3; --muted:#8b949e;
+          --green:#3fb950; --red:#f85149; --amber:#d29922; --blue:#58a6ff; }
+  * { box-sizing:border-box; }
+  body { margin:0; padding:28px 32px; background:var(--bg); color:var(--text);
+         font:14px/1.5 "Segoe UI",Arial,sans-serif; width:980px; }
+  h1 { font-size:26px; margin:0 0 6px; }
+  h2 { font-size:16px; margin:26px 0 10px; color:var(--blue); font-weight:600; }
+  .meta { color:var(--muted); font-size:12.5px; }
+  .verdict { display:flex; gap:14px; align-items:center; background:var(--panel);
+             border:1px solid var(--line); border-left:4px solid var(--green);
+             border-radius:8px; padding:14px 16px; margin:18px 0 4px; }
+  .badge { background:#12351c; color:var(--green); border:1px solid #2ea043;
+           border-radius:20px; padding:4px 12px; font-size:11.5px; font-weight:700;
+           letter-spacing:.06em; white-space:nowrap; }
+  .verdict p { margin:0; font-size:13.5px; }
+  table { width:100%; border-collapse:collapse; background:var(--panel);
+          border:1px solid var(--line); border-radius:8px; overflow:hidden; }
+  th { text-align:left; font-size:11px; letter-spacing:.08em; color:var(--muted);
+       font-weight:600; padding:9px 12px; border-bottom:1px solid var(--line);
+       text-transform:uppercase; }
+  td { padding:9px 12px; border-bottom:1px solid #21262d; vertical-align:top; font-size:13px; }
+  tr:last-child td { border-bottom:none; }
+  code { font-family:Consolas,"Courier New",monospace; font-size:12.2px;
+         background:#0b0f14; border:1px solid #21262d; border-radius:4px; padding:1px 5px; }
+  .ok { color:var(--green); font-weight:600; }
+  .bad { color:var(--red); font-weight:600; }
+  .warn { color:var(--amber); font-weight:600; }
+  .two { display:flex; gap:16px; margin-top:22px; }
+  .two > div { flex:1; background:var(--panel); border:1px solid var(--line);
+               border-radius:8px; padding:14px 16px; }
+  .two h3 { margin:0 0 8px; font-size:12px; letter-spacing:.07em; color:var(--muted);
+            text-transform:uppercase; }
+  ul { margin:0; padding-left:18px; }
+  li { margin:4px 0; font-size:13px; }
+  .foot { color:var(--muted); font-size:11.5px; margin-top:22px; }
+</style>
+</head>
+<body>
+  <h1>Wave 2 QA: the re-run and the buyer veto</h1>
+  <div class="meta">Branch <code>fleet/job-mx8ywitm-5d7cf2</code> &middot; 2026-12-04 &middot;
+    Windows 11, CPU only &middot; Python 3.12.13, faster-whisper 1.2.1, Node 26.13.1</div>
+
+  <div class="verdict">
+    <span class="badge">ACCEPTED AFTER FIXES</span>
+    <p>All four gates are green and the seven Wave 2 blockers hold on a fresh run.
+       Two buyer-facing defects were found in this round and fixed before acceptance.</p>
+  </div>
+
+  <h2>Gates, re-run on this branch</h2>
+  <table>
+    <tr><th style="width:90px">Gate</th><th>Command</th><th style="width:250px">Result</th></tr>
+    <tr><td>Lint</td><td><code>python -m ruff check .</code></td><td class="ok">All checks passed</td></tr>
+    <tr><td>Python</td><td><code>python -m pytest -q</code></td>
+        <td class="ok">616 passed, 2 skipped</td></tr>
+    <tr><td>Node</td><td><code>node --test tests/commands.test.cjs</code></td>
+        <td class="ok">9 passed, 0 failed</td></tr>
+    <tr><td>Zero-leak</td><td><code>python scripts/check_public_hygiene.py</code></td>
+        <td class="ok">0 findings across 115 files</td></tr>
+  </table>
+  <div class="meta" style="margin-top:7px">The two skips are the symlink tests; this Windows
+    profile lacks the privilege to create symlinks.</div>
+
+  <h2>Buyer veto: defects found in this round</h2>
+  <table>
+    <tr><th style="width:24px">#</th><th>Before</th><th>After</th></tr>
+    <tr>
+      <td class="warn">8</td>
+      <td>A missing package answered <code>pip install ...</code> without naming the
+          interpreter. The wrapper resolves <code>python</code> from <code>PATH</code>;
+          here that was an unrelated virtual environment without the packages, and
+          <code>STT_PYTHON</code> was undocumented. The user reinstalled into another
+          Python and saw the same error.</td>
+      <td>The answer names the absolute interpreter and its install command, and points to
+          <code>STT_PYTHON</code>. README documents the override and the resolution order.
+          Tested in the provider tests.</td>
+    </tr>
+    <tr>
+      <td class="warn">9</td>
+      <td><code>/stt-hotkey-start</code> answered a bare <code>success: true</code> while the
+          daemon's status was <code>error</code> (missing <code>sounddevice</code>). The reason
+          was only visible in <code>/stt-hotkey-status</code>: a started daemon that could not
+          record looked healthy.</td>
+      <td>The start answer carries <code>status</code>, <code>ready</code>,
+          <code>status_message</code> and the resolved <code>model</code>, on the first start
+          and when it is already running. Three wrapper tests cover ready, degraded and
+          repeated start.</td>
+    </tr>
+  </table>
+
+  <h2>Real CLI end-to-end, fresh run</h2>
+  <table>
+    <tr><th>Case</th><th>Observed</th><th style="width:48px">Exit</th></tr>
+    <tr><td>Download <code>tiny</code>, empty cache</td>
+        <td>75 MB in 122 s, <code>"downloaded successfully"</code></td><td class="ok">0</td></tr>
+    <tr><td><code>/stt-once</code> German, <code>tiny</code></td>
+        <td>&ldquo;Dies ist ein Test der Spracherkennung. Das Wetter ist heute sch&ouml;n und ich
+            dictiere diesen Satz f&uuml;r die Transcription.&rdquo; &middot; 1.67 s</td>
+        <td class="ok">0</td></tr>
+    <tr><td><code>/stt-once</code> English, no model named</td>
+        <td>Exact sentence &middot; 1.27 s &middot; default resolves to <code>tiny</code></td>
+        <td class="ok">0</td></tr>
+    <tr><td>Select <code>base</code>, then no model in the call</td>
+        <td>Transcribes with <code>base</code>: the selection is read</td><td class="ok">0</td></tr>
+    <tr><td><code>STT_MODEL=tiny</code> overrides the selection</td>
+        <td>Transcribes with <code>tiny</code></td><td class="ok">0</td></tr>
+    <tr><td>Model not downloaded (<code>small</code>)</td>
+        <td><code>model_not_downloaded</code> plus size and download command, before the microphone</td>
+        <td class="bad">1</td></tr>
+    <tr><td>Invalid provider / model / JSON / language</td>
+        <td>Rejected as <code>invalid_provider</code>, <code>invalid_input</code>,
+            <code>invalid_json</code>; no recording</td><td class="bad">1</td></tr>
+    <tr><td><code>/stt-disarm</code> and <code>/stt-hotkey-stop</code> with nothing running</td>
+        <td><code>success: true</code>, &ldquo;nothing to disarm&rdquo; / &ldquo;laeuft nicht&rdquo;</td>
+        <td class="ok">0</td></tr>
+    <tr><td>Hotkey start &rarr; start again &rarr; stop</td>
+        <td>Started; second call <code>already_running</code>; both report
+            <code>ready: false</code> and <code>"Fehlende Pakete: sounddevice"</code></td>
+        <td class="ok">0</td></tr>
+    <tr><td><code>/stt-arm</code> without RealtimeSTT</td>
+        <td><code>missing_dependencies</code> with package and install command</td>
+        <td class="bad">1</td></tr>
+    <tr><td><code>local</code> / <code>cloud</code> provider without their packages</td>
+        <td><code>import_failed</code> / <code>missing_dependencies</code>, interpreter named</td>
+        <td class="bad">1</td></tr>
+  </table>
+
+  <div class="two">
+    <div>
+      <h3>How it was measured</h3>
+      <ul>
+        <li>Every command was started the way the <code>.md</code> slash commands start it:
+            the <code>.cjs</code> wrapper with the JSON payload on stdin.</li>
+        <li>Only the microphone was replaced: a driver imports the real provider,
+            swaps <code>record_audio</code> for a WAV synthesized with Windows SAPI
+            (16 kHz mono), and calls <code>main()</code>. Decoding, model load and
+            transcription are the product's code.</li>
+        <li>Profile, config, runtime and model cache were redirected to a capture folder;
+            no user state was touched.</li>
+        <li>The model was downloaded through the wrapper itself, into an empty cache.</li>
+      </ul>
+    </div>
+    <div>
+      <h3>Open, not hidden</h3>
+      <ul>
+        <li>Windows only; Linux and macOS were not run.</li>
+        <li>No real microphone and no human speech: the WAV is synthesized.</li>
+        <li>No running host: the slash commands were not invoked inside a host; the
+            manifest and <code>.md</code> files are checked against the documented format.</li>
+        <li><code>cloud</code> and <code>gemini</code> were exercised on their error paths only:
+            no API credentials were used and no paid call was made.</li>
+        <li>The 1.6 GB <code>distil-de</code> download was not repeated; the measured
+            <code>tiny</code> download and the Wave 2 evidence cover the path.</li>
+        <li>Standalone <code>.py</code> entry points keep exit 0 and print JSON; the command
+            contract is the wrapper, which maps the JSON to the exit code.</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="foot">Rendered from the repository HTML with headless Chromium; the numbers are
+    the captured output of this run. The zero-leak gate reports 0 findings on the committed tree.</div>
+</body>
+</html>
