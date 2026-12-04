@@ -35,7 +35,7 @@ ahead of the public `main` (`87e9985`).
 | 3 | `/stt-once` transcribes | PASS | PASS | Reproduced live: the provider of commit `b6b930f` fails with `open() got an unexpected keyword argument 'metadata_errors'`, the provider of this branch transcribes the same file with the same interpreter. |
 | 4 | Accuracy of the default model | PASS* | PASS* | Still weak evidence. The own sample of this round: `tiny` makes four deviations on the German sentence ("testes" for Test der, "schaen" for schön, "dictiere" for diktiere, "F-1-Fiertel, er" für die Transkription). The order of magnitude of the first round's result is confirmed. |
 | 5 | Speed and identity of the recommended model | FAIL | FAIL | Unchanged in the code: `distil-de` maps to `large-v3-turbo`, which is `mobiuslabsgmbh/faster-whisper-large-v3-turbo`, the multilingual model, not a distilled German one. The catalog still announces `~0.5-1s`. The measurement method was checked against a known value: `tiny` was measured at 0.73 s for 10.9 s of German audio, close to the 2-3 s of the README. |
-| 6 | First use of the recommended model | FAIL | FAIL | A new measurement supports it: the download of `tiny` (75 MB) took 69.7 s at about 1.1 MB/s on this machine. At that rate the 1.6 GB of `distil-de` need about 24 minutes against the 180 s limit of the wrapper. The timeout is not an artefact of a slow line. |
+| 6 | First use of the recommended model | FAIL | FAIL | A new measurement supports it: the download of `tiny` (75 MB) took 69.7 s at about 1.1 MB/s on this machine. At that rate the 1.6 GB of `distil-de` need about 25 minutes against the 180 s limit of the wrapper. The timeout is not an artefact of a slow line. |
 | 7 | `select` in the model manager | FAIL | FAIL | Confirmed in the code: `commands/stt-once.cjs` takes the model of the call and falls back to the constant `"tiny"`. The file of the selected model is read by the model manager, not by the transcription. |
 | 8 | Model sizes and descriptions | PASS | PASS | All four lists carry `tiny` with 75 MB, `distil-de` with 1.6 GB and `distil-large` as "English only (same download as distil-en)". |
 | 9 | Daemons on Windows | FAIL | partly fixed | The false "ready" is fixed on this branch, see below. Still open: `/stt-arm` needs the package `RealtimeSTT`, the hotkey needs `evdev`, which exists for Linux only, and the daemon announces the 1.6 GB model while `/stt-once` starts with `tiny`. |
@@ -118,7 +118,7 @@ Ordered by what they cost a buyer.
    not exist in the catalog. Either the catalog gets the truth, or the recommendation
    changes to a model that is there.
 3. **The first use of a model (check 6).** The wrapper ends the call after 180 s, the
-   download needs about 24 minutes on a normal line, and nothing is printed in between.
+   download needs about 25 minutes on a normal line, and nothing is printed in between.
    The wrapper should tell the user that the model is being downloaded, and the download
    should continue outside the call.
 4. **The selected model (check 7).** `select` writes a file that the transcription does
