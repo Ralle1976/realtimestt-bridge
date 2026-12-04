@@ -14,6 +14,7 @@ import types
 import wave
 from types import SimpleNamespace
 
+import numpy as np
 import pytest
 
 import stt_fast_local
@@ -121,15 +122,14 @@ def _fake_pyaudio(monkeypatch, chunks=(), devices=(), default=DEFAULT_DEVICE, re
 
 
 def _fake_whisper(monkeypatch, uploads):
-    """Register a faster_whisper stub whose model returns the WAV it was given."""
+    """Register a faster_whisper stub whose model records the samples it is given."""
 
     class WhisperModel:
         def __init__(self, name, device, compute_type):
             self.name = name
 
         def transcribe(self, source, **options):
-            with open(source, "rb") as audio:
-                uploads.append(audio.read())
+            uploads.append(source)
             return [SimpleNamespace(text="Hallo Welt")], SimpleNamespace(language="de")
 
     module = types.ModuleType("faster_whisper")
@@ -277,8 +277,7 @@ def test_main_records_and_transcribes(monkeypatch, capsys):
     assert out["transcript"] == "Hallo Welt"
     assert out["model"] == "tiny"
     assert audio.open_kwargs["format"] == 8  # paInt16, set by check_dependencies
-    (upload,) = uploads
-    params, frames = _wav(upload)
-    assert (params.nchannels, params.sampwidth, params.framerate) == (1, 2, 16000)
-    assert params.nframes == stt_fast_local.CHUNK * len(audio.stream.returned)
-    assert frames == b"".join(audio.stream.returned)
+    (samples,) = uploads
+    frames = b"".join(audio.stream.returned)
+    expected = np.frombuffer(frames, dtype=np.int16).astype(np.float32) / 32768
+    np.testing.assert_array_equal(samples, expected)

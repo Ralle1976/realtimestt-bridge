@@ -32,10 +32,8 @@ import io
 import json
 import os
 import sys
-import tempfile
 import time
 import wave
-from pathlib import Path
 
 from stt_common import calculate_rms, parse_positive_float_env, validate_language
 
@@ -201,13 +199,27 @@ def get_model(model_size: str):
     return _model_cache[cache_key]
 
 
+def _wav_to_samples(wav_data: bytes):
+    """Decode the mono 16-bit 16 kHz WAV written by record_audio into float32 samples.
+
+    The samples are handed to faster-whisper instead of a file: its own file decoding
+    relies on a PyAV argument that PyAV 19 no longer accepts.
+    """
+    import numpy as np
+
+    with wave.open(io.BytesIO(wav_data), "rb") as wav:
+        fmt = (wav.getnchannels(), wav.getsampwidth(), wav.getframerate())
+        if fmt != (CHANNELS, 2, RATE):
+            raise ValueError(
+                f"Expected {CHANNELS}-channel 16-bit {RATE} Hz audio, "
+                f"got {fmt[0]}-channel {8 * fmt[1]}-bit {fmt[2]} Hz"
+            )
+        frames = wav.readframes(wav.getnframes())
+    return np.frombuffer(frames, dtype=np.int16).astype(np.float32) / 32768.0
+
+
 def transcribe_local(audio_data: bytes, language: str = None, model_size: str = "tiny") -> dict:
     """Transcribe audio using faster-whisper."""
-
-    # Save to temp file
-    with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as tmp:
-        tmp.write(audio_data)
-        tmp_path = tmp.name
 
     try:
         model = get_model(model_size)
@@ -228,7 +240,7 @@ def transcribe_local(audio_data: bytes, language: str = None, model_size: str = 
         elif model_size in MODEL_LANGUAGE:
             kwargs["language"] = MODEL_LANGUAGE[model_size]
 
-        segments, info = model.transcribe(tmp_path, **kwargs)
+        segments, info = model.transcribe(_wav_to_samples(audio_data), **kwargs)
 
         # Collect all segments
         transcript_parts = []
@@ -270,12 +282,6 @@ def transcribe_local(audio_data: bytes, language: str = None, model_size: str = 
             "error": "transcription_error",
             "message": f"Transcription failed: {str(e)}"
         }
-
-    finally:
-        try:
-            Path(tmp_path).unlink(missing_ok=True)
-        except OSError:
-            pass
 
 
 def main():

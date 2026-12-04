@@ -7,7 +7,6 @@ import subprocess
 import sys
 import types
 import wave
-from pathlib import Path
 
 import pytest
 
@@ -20,6 +19,17 @@ import stt_once
 
 def _make_pcm_chunk(amplitude: int, samples: int = 1024) -> bytes:
     return struct.pack(f"<{samples}h", *([amplitude] * samples))
+
+
+def _make_wav(amplitude: int = 16000, samples: int = 1024) -> bytes:
+    """A mono 16-bit 16 kHz WAV, the format record_audio returns."""
+    buffer = io.BytesIO()
+    with wave.open(buffer, "wb") as wav:
+        wav.setnchannels(1)
+        wav.setsampwidth(2)
+        wav.setframerate(16000)
+        wav.writeframes(_make_pcm_chunk(amplitude, samples))
+    return buffer.getvalue()
 
 
 def _make_fake_pyaudio(chunks, *, default_raises=False, devices=None, open_raises=None):
@@ -204,17 +214,16 @@ class TestSttCloud:
 
 
 class TestSttFastLocal:
-    def test_transcribe_local_maps_distil_de_and_cleans_temp(self, monkeypatch):
+    def test_transcribe_local_maps_distil_de(self, monkeypatch):
         created_models = []
-        seen_paths = []
+        seen_audio = []
 
         class FakeWhisperModel:
             def __init__(self, model_name, device=None, compute_type=None):
                 created_models.append((model_name, device, compute_type))
 
-            def transcribe(self, audio_path, **kwargs):
-                seen_paths.append((audio_path, kwargs))
-                assert Path(audio_path).exists()
+            def transcribe(self, samples, **kwargs):
+                seen_audio.append((samples, kwargs))
                 segs = [
                     types.SimpleNamespace(text=" Hallo "),
                     types.SimpleNamespace(text="   "),
@@ -227,21 +236,21 @@ class TestSttFastLocal:
         monkeypatch.setitem(sys.modules, "faster_whisper", fake_fw)
         monkeypatch.setattr(stt_fast_local, "_model_cache", {})
 
-        res = stt_fast_local.transcribe_local(b"RIFFfakewav", language=None, model_size="distil-de")
+        res = stt_fast_local.transcribe_local(_make_wav(), language=None, model_size="distil-de")
         assert res["success"] is True
         assert res["transcript"] == "Hallo Welt"
         assert res["detected_language"] == "de"
         assert created_models == [("large-v3-turbo", "cpu", "int8")]
-        assert seen_paths[0][1]["language"] == "de"
-        # Temp WAV must be deleted
-        assert not Path(seen_paths[0][0]).exists()
+        samples, kwargs = seen_audio[0]
+        assert kwargs["language"] == "de"
+        assert len(samples) == 1024  # every recorded sample reaches the model
 
     def test_transcribe_local_no_speech_and_invalid_language(self, monkeypatch):
         class EmptyWhisperModel:
             def __init__(self, *args, **kwargs):
                 pass
 
-            def transcribe(self, audio_path, **kwargs):
+            def transcribe(self, samples, **kwargs):
                 return [], types.SimpleNamespace(language="de")
 
         fake_fw = types.ModuleType("faster_whisper")
@@ -249,10 +258,10 @@ class TestSttFastLocal:
         monkeypatch.setitem(sys.modules, "faster_whisper", fake_fw)
         monkeypatch.setattr(stt_fast_local, "_model_cache", {})
 
-        res = stt_fast_local.transcribe_local(b"RIFF", language="de", model_size="tiny")
+        res = stt_fast_local.transcribe_local(_make_wav(), language="de", model_size="tiny")
         assert res["success"] is False and res["error"] == "no_speech"
 
-        bad = stt_fast_local.transcribe_local(b"RIFF", language="bad;lang", model_size="tiny")
+        bad = stt_fast_local.transcribe_local(_make_wav(), language="bad;lang", model_size="tiny")
         assert bad["success"] is False and bad["error"] == "invalid_input"
 
     def test_main_rejects_invalid_model_and_config(self, monkeypatch, capsys):

@@ -1,20 +1,38 @@
 """Whisper model handling and local transcription of stt_fast_local.py."""
 
+import io
+import struct
 import sys
 import types
+import wave
 from types import SimpleNamespace
 
+import numpy as np
 import pytest
 
 import stt_fast_local
 
-AUDIO = b"RIFF" + b"\0" * 2000  # longer than the 1000 bytes main() demands
+SAMPLES = (0, 3276, -3276, 0)
+
+
+def _wav(samples=SAMPLES, channels=1, width=2, rate=16000):
+    """A WAV holding the given samples; the defaults are the format record_audio writes."""
+    buffer = io.BytesIO()
+    with wave.open(buffer, "wb") as wav:
+        wav.setnchannels(channels)
+        wav.setsampwidth(width)
+        wav.setframerate(rate)
+        wav.writeframes(struct.pack(f"<{len(samples)}h", *samples))
+    return buffer.getvalue()
+
+
+AUDIO = _wav()
 
 
 def _fake_whisper(monkeypatch, texts=(" Hallo Welt ",), info=None, error=None):
     """Replace faster_whisper with a stub; returns the models it built, in order.
 
-    Every model records (path, content, options) of each transcribe() call.
+    Every model records (samples, options) of each transcribe() call.
     """
     built = []
     if info is None:  # what faster-whisper reports for a German audio
@@ -29,8 +47,7 @@ def _fake_whisper(monkeypatch, texts=(" Hallo Welt ",), info=None, error=None):
             built.append(self)
 
         def transcribe(self, source, **options):
-            with open(source, "rb") as audio:
-                self.requests.append((source, audio.read(), options))
+            self.requests.append((source, options))
             if error is not None:
                 raise error
             return [SimpleNamespace(text=text) for text in texts], info
@@ -90,8 +107,8 @@ def test_language_hints_fit_valid_models():
     assert stt_fast_local.MODEL_LANGUAGE == {"distil-de": "de", "distil-en": "en"}
 
 
-def test_transcript_is_returned(monkeypatch, sandbox):
-    """Segments are joined; the model receives a temporary WAV with the audio."""
+def test_transcript_is_returned(monkeypatch):
+    """Segments are joined; the model receives the decoded samples."""
     built = _fake_whisper(monkeypatch)
 
     result = stt_fast_local.transcribe_local(AUDIO)
@@ -102,11 +119,47 @@ def test_transcript_is_returned(monkeypatch, sandbox):
     assert result["provider"] == "faster-whisper"
     assert result["detected_language"] == "de"
     assert result["processing_time"] >= 0
-    ((path, content, options),) = built[0].requests
-    assert path.endswith(".wav")
-    assert content == AUDIO
+    (samples, options), = built[0].requests
+    assert samples.dtype == np.float32
+    assert samples.tolist() == pytest.approx([value / 32768 for value in SAMPLES])
     assert options == {"beam_size": 1, "best_of": 1, "vad_filter": True}
+
+
+def test_longer_recording_keeps_every_sample(monkeypatch, sandbox):
+    """No WAV is written to disk; the model gets float32 samples in recorded order."""
+    built = _fake_whisper(monkeypatch)
+    samples = range(-3000, 3000)
+
+    stt_fast_local.transcribe_local(_wav(samples))
+
+    (decoded, _options), = built[0].requests
+    np.testing.assert_allclose(decoded, np.arange(-3000, 3000) / 32768, rtol=0, atol=1e-12)
     assert list(sandbox.root.glob("tmp*.wav")) == []
+
+
+@pytest.mark.parametrize(
+    "audio", [_wav(channels=2), _wav(width=1), _wav(rate=8000)], ids=["stereo", "8-bit", "8-khz"]
+)
+def test_other_formats_are_rejected(monkeypatch, audio):
+    """Only the format record_audio writes is decoded; nothing is resampled."""
+    _fake_whisper(monkeypatch)
+
+    result = stt_fast_local.transcribe_local(audio)
+
+    assert result["success"] is False
+    assert result["error"] == "invalid_input"
+    assert "Expected 1-channel 16-bit 16000 Hz audio" in result["message"]
+
+
+def test_non_wav_audio_is_transcription_error(monkeypatch):
+    """Bytes that are not a WAV cannot be decoded; faster-whisper never sees them."""
+    built = _fake_whisper(monkeypatch)
+
+    result = stt_fast_local.transcribe_local(b"RIFF" + b"\0" * 2000)
+
+    assert result["success"] is False
+    assert result["error"] == "transcription_error"
+    assert built[0].requests == []
 
 
 @pytest.mark.parametrize("texts", [[], ["   ", ""]], ids=["no-segments", "blank-segments"])
@@ -161,7 +214,7 @@ def test_language_hint_is_applied(monkeypatch, language, model_size, expected):
 
     stt_fast_local.transcribe_local(AUDIO, language, model_size)
 
-    ((_path, _content, options),) = built[0].requests
+    ((_samples, options),) = built[0].requests
     assert options.get("language") is expected
     assert options["beam_size"] == 1
     assert options["vad_filter"] is True
