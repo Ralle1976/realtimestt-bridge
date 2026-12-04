@@ -7,6 +7,21 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
+# Directories that hold no repository content of their own. "tests" is left out
+# on purpose: the rules below are written down here, so the test file would
+# report itself.
+SKIP_DIRS = {
+    ".git",
+    "__pycache__",
+    ".pytest_cache",
+    ".ruff_cache",
+    "node_modules",
+    "tests",
+    ".venv",
+    "venv",
+    "env",
+}
+
 PII_PATTERNS = {
     "unix_home_path": re.compile(r"/home/[A-Za-z0-9._-]+"),
     "windows_user_path": re.compile(r"[A-Za-z]:\\Users\\[^\\'\"]+"),
@@ -22,18 +37,20 @@ SECRET_PATTERNS = {
 }
 
 
-def _repo_source_files():
-    """Return tracked/non-test source, doc, and config files in the repository."""
+def _repo_source_files(root: Path = REPO_ROOT):
+    """Return the source, doc, and config files the hygiene gate covers.
+
+    The list comes from the gate itself, so the test and
+    scripts/check_public_hygiene.py look at the same files: the tracked ones plus
+    the untracked ones that .gitignore does not hide. A local virtual environment
+    in the checkout is therefore not scanned.
+    """
+    from scripts.check_public_hygiene import list_working_tree_files
+
     files = []
-    for path in REPO_ROOT.rglob("*"):
-        if not path.is_file():
-            continue
-        rel = path.relative_to(REPO_ROOT)
-        parts = rel.parts
-        if any(
-            p in {".git", "__pycache__", ".pytest_cache", ".ruff_cache", "node_modules", "tests"}
-            for p in parts
-        ):
+    for path in list_working_tree_files(root):
+        rel = path.relative_to(root)
+        if any(part in SKIP_DIRS for part in rel.parts):
             continue
         if path.suffix in {".pyc", ".pyo"}:
             continue
@@ -96,3 +113,34 @@ def test_no_unsafe_shell_execution_or_hardcoded_tmp_ipc():
                 unsafe_hits.append(f"hardcoded /tmp/stt_ in {rel}")
 
     assert unsafe_hits == [], f"Unsafe patterns detected: {unsafe_hits}"
+
+
+def test_source_files_skip_local_virtualenv(tmp_path):
+    """A virtual environment in the checkout must not be reported as a leak.
+
+    CONTRIBUTING.md tells contributors to install the dev requirements, and
+    .gitignore lists .venv, venv and env. The packages installed there are not
+    repository content and must not end the test run with red findings.
+    """
+    package = tmp_path / ".venv" / "Lib" / "site-packages" / "pkg"
+    package.mkdir(parents=True)
+    (package / "mod.py").write_text("run(cmd, shell=True)\n", encoding="utf-8")
+
+    assert _repo_source_files(tmp_path) == []
+
+
+def test_source_files_are_the_files_of_the_hygiene_gate():
+    """The test must scan what the gate scans: the same files, no more."""
+    from scripts.check_public_hygiene import list_working_tree_files
+
+    gate_files = {
+        path.relative_to(REPO_ROOT).as_posix() for path in list_working_tree_files(REPO_ROOT)
+    }
+    expected = {
+        name
+        for name in gate_files
+        if not name.startswith("tests/") and not name.endswith((".pyc", ".pyo"))
+    }
+    scanned = {path.relative_to(REPO_ROOT).as_posix() for path in _repo_source_files()}
+
+    assert scanned == expected
